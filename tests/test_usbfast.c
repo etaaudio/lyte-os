@@ -3,11 +3,13 @@
 #include "test_usb.c"
 static uint64_t from;
 static bool says = true;
+static unsigned long long told, told_at;   /* the chip says that it ran out with its next report, not at once */
 static ssize_t f_pread(int fd, char *b, size_t n, off_t o)
 {
     assert(fd == 78 && !o);
     run_to(T + 5000);
-    return snprintf(b, n, "%u %llu 1\n", (unsigned)((double)(T - from) / (125000 * (1 - usb_ppm * 1e-6))) & 0x3fff, says ? underruns : 0);
+    if (irqs != told_at) { told_at = irqs; told = underruns; }
+    return snprintf(b, n, "%u %llu 1\n", (unsigned)((double)(T - from) / (125000 * (1 - usb_ppm * 1e-6))) & 0x3fff, says ? told : 0);
 }
 static int f_open2(const char *path, int flags) { return strstr(path, "/parameters/lyte") ? 78 : f_open(path, flags); }
 #undef open
@@ -42,7 +44,7 @@ int main(void)
         usb_ppm = i < 2 ? 0 : i < 4 ? 160 : -160;
         dac_ppm = 80;
         T = 1000 * MS; from = T - 77000;
-        busy_until = fb_until = last_irq = reported = 0; nq = alt_set = 0; underruns = 0; rate_now = 48000;
+        busy_until = fb_until = last_irq = reported = 0; nq = alt_set = 0; underruns = told = 0; rate_now = 48000;
         start_ns = (uint64_t)(i + 1) * MS / 4;
         assert(usb_fast() && usb_open() && usb_start(4, 44100) && usb_settle() && F.sure);
         run(5, 500000);
@@ -58,6 +60,13 @@ int main(void)
         assert(underruns == 1 && u.n.dry == 1 && over < .06);   /* noticed once; never thinks there is more than there is */
         run(3, 750000);
         assert(over < .06 && under < .27 && u.n.dry == 1);
+        for (int k = 1; k <= 40; k++) {   /* whenever the next report comes, running out counts once */
+            run(.4 + k * .0004, 750000);
+            run_to(T + 3 * MS);
+        }
+        run(1, 750000);
+        fprintf(stderr, "held up 41 times: ran out %llu times, noticed %u\n", underruns, u.n.dry);
+        assert(underruns == 41 && u.n.dry == 41 && over < .06);
         assert(usb_start(2, 48000) && usb_settle());   /* another format */
         run(2, 500000);
         assert(over < .06 && under < .27 && !u.n.dry && !u.n.bad);
