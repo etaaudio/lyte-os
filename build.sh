@@ -18,7 +18,7 @@ HERE=$(uname -s)
 TAR=""; [ "$HERE" != Darwin ] || TAR="--no-xattrs --no-mac-metadata"
 LINUX=ffa063910ce57d4d61d31097eb8e5bf2439d336c   # raspberrypi/linux rpi-6.18.y, 2026-12-22
 FIRMWARE=1.20260915
-ETA=2eca5faa50919dfd8fff0005c3a1d7918bf65809        # etaaudio/ETA: eta/ holds its shared files, and its sender tests the receiver
+ETA=v0.5.0        # etaaudio/ETA: the only place that says which. eta/ holds its shared files (get_eta checks them); its sender only tests the receiver
 FIRMWARE_SUMS='560ead37044d849325755d3684ac1f74654b3ce6450604a42df6dd832cda9ede  start4.elf
 d181d5055daebac22513d6904fa9ce21d1e99b852cc391af095ade6f0b45c400  fixup4.dat
 c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b  LICENCE.broadcom'
@@ -46,6 +46,7 @@ get_firmware() {
 
 get_eta() {
     [ -d work/eta ] || git clone -q https://github.com/etaaudio/ETA work/eta
+    git -C work/eta rev-parse -q --verify "$ETA^{commit}" >/dev/null || git -C work/eta fetch -q --tags || die "can't get ETA $ETA"
     for f in eta/*; do git -C work/eta show "$ETA:common/${f#eta/}" | cmp -s - "$f" || die "$f isn't ETA's at the wanted version"; done
 }
 

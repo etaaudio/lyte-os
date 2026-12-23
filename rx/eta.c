@@ -9,8 +9,6 @@
 #include <string.h>
 
 #define MS 1000000ull
-/* ETA revision 1.12, not in our copy of its files yet: a buffer in us, and a send cycle of 125 us. */
-enum { TAG_BUFFER_US = 0x25, CYCLE_125 = 125 };
 enum { RING_MS = 600, PEERS = 8, C_GAPS = 0, C_LATE, C_FAR, C_DRY, C_WRONG = 5 };
 
 typedef struct {   /* a paired sender */
@@ -116,7 +114,7 @@ static void send_caps(const peer *to)
         uint8_t us[8];
         eta_put32(us, r.buffer_us);
         eta_put32(us + 4, RX_FAST_MIN);
-        ADD(TAG_BUFFER_US, us, 8);
+        ADD(ETA_TAG_BUFFER_US, us, 8);
     }
     if (r.numbers[0]) {   /* ETA's list of DACs: ours alone, with the Pi's figures where its address would be */
         uint8_t o[256];
@@ -288,7 +286,7 @@ static void on_open(peer *p, const eta_tlv_index *t, uint64_t now)
         bool listed = false;
         for (unsigned i = 0; i < r.nf; i++) listed |= r.f[i].format == *f && r.f[i].rate == rate;
         if (!listed || !bpf || rate > RX_MAX_RATE) { send_error(p, ETA_ERR_UNSUPPORTED_FORMAT, "format or rate not listed", now); return; }
-        if (max > r.max_packet || max <= ETA_AUDIO_HDR + bpf || !(eta_cycle_ok(eta_get16(cy)) || (r.fast && eta_get16(cy) == CYCLE_125)) ||
+        if (max > r.max_packet || max <= ETA_AUDIO_HDR + bpf || !eta_cycle_ok(eta_get16(cy)) || (!r.fast && eta_get16(cy) == ETA_CYCLE_MIN_US) ||
             *pc != eta_packets_per_cycle(rate, (uint16_t)bpf, (uint16_t)(max - ETA_AUDIO_HDR), eta_get16(cy))) {
             send_error(p, ETA_ERR_BAD_PACKET_SIZE, "packet size, packets per cycle or cycle", now);
             return;
@@ -376,8 +374,8 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
         done(&p->at);
     } else if (h.type == ETA_T_CLOSE && (v = field(&t, ETA_TAG_GENERATION, 2)) && mine && eta_get16(v) == r.gen)
         r.open = false;   /* what has arrived plays out */
-    else if (h.type == ETA_T_SET && (t.v[ETA_TAG_BUFFER_MS] || (r.fast && t.v[TAG_BUFFER_US]))) {   /* `b` in eta-tui; kept until the power goes off */
-        unsigned us = r.fast && (v = field(&t, TAG_BUFFER_US, 4)) ? eta_get32(v) : (v = field(&t, ETA_TAG_BUFFER_MS, 2)) ? eta_get16(v) * 1000u : 0;
+    else if (h.type == ETA_T_SET && (t.v[ETA_TAG_BUFFER_MS] || (r.fast && t.v[ETA_TAG_BUFFER_US]))) {   /* `b` in eta-tui; kept until the power goes off */
+        unsigned us = r.fast && (v = field(&t, ETA_TAG_BUFFER_US, 4)) ? eta_get32(v) : (v = field(&t, ETA_TAG_BUFFER_MS, 2)) ? eta_get16(v) * 1000u : 0;
         if (us < (r.fast ? RX_FAST_MIN : RX_BUFFER_MIN * 1000) || us > RX_BUFFER_MAX * 1000) {
             send_error(p, ETA_ERR_BAD_SETTING, r.fast ? "buffer: 0.5 to 500 ms" : "buffer: 10 to 500 ms", now);
             return;

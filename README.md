@@ -7,6 +7,20 @@ writes to its SD card.
 **Status (2026-12-23):** early and experimental. It plays 44.1 kHz music from a Mac with ETA on a real Pi 4 with one USB
 DAC. A Windows PC and other DACs haven't been tested properly yet.
 
+## The ETA system
+
+Lyte OS has its own small receiver and uses only [ETA](https://github.com/etaaudio/ETA)'s protocol files, from the version named
+in `build.sh` (now 0.5.0). None of ETA's sender goes on the card.
+
+| Step | Project | What you download |
+|---|---|---|
+| Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
+| Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
+| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
+| Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
+| Receive, a whole system | [ODE](https://github.com/etaaudio/open-design-endpoint-gentoo) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
+| Receive, ETA only | **Lyte OS** (this one, experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
+
 ## The cards
 
 | Card | For | Interrupts a second while playing, measured on the Pi |
@@ -62,9 +76,9 @@ The clang card, other sample rates and other DACs haven't been measured. More in
 
 ## Get it
 
-GitHub builds every card: open **Actions**, pick the newest **Build cards** run, and download one under **Artifacts** (you
-need to be signed in to GitHub; they are kept for 30 days). It checks that each card starts in an emulator. The emulator
-has no USB, so sound is only tested on a real Pi.
+Download a card from [Releases](https://github.com/etaaudio/lyte-os/releases). GitHub builds every card and checks that it
+starts in an emulator. The emulator has no USB, so sound is only tested on a real Pi. Builds between releases are under
+**Actions**, in the newest **Build cards** run, for 30 days (sign in to GitHub first).
 
 Or build it on an Apple Silicon Mac (M1 or newer) with [Homebrew](https://brew.sh):
 
@@ -79,7 +93,7 @@ bash setup-mac.sh     # once: installs the tools
 ## Put it on a card
 
 1. Use a **spare** SD card. Everything on it is erased.
-2. In Raspberry Pi Imager, choose **Use custom** as the operating system, pick the card's `.img` file, and write
+2. In Raspberry Pi Imager, choose **Use custom** as the operating system, pick the card's `.img.xz` or `.img` file, and write
    it to the card. If it offers extra settings, skip them. (`build/sdcard/lyte.img` is only the kernel: not that one.)
 3. Plug the DAC into the Pi, put the card in, and turn it on.
 

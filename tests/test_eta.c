@@ -139,7 +139,7 @@ static void fast(unsigned buffer_us, uint16_t cycle, unsigned late, int at, int 
     fresh(20);
     rx_fast(buffer_us);
     hello(&pc, 1, 1, 0);
-    const uint8_t *v = last(ETA_T_CAPS, TAG_BUFFER_US);
+    const uint8_t *v = last(ETA_T_CAPS, ETA_TAG_BUFFER_US);
     assert(v && eta_get32(v) == buffer_us && eta_get32(v + 4) == 500 && eta_get16(last(ETA_T_CAPS, ETA_TAG_BUFFER_MS)) == (buffer_us < 10000 ? 10 : buffer_us / 1000));
     open_as(&pc, 5, ETA_FMT_S16_LE, 48000, 1, cycle, 0);
     assert(last(ETA_T_OPEN_OK, ETA_TAG_GENERATION));
@@ -296,13 +296,13 @@ int main(void)
     }
     assert(r.c[C_GAPS] == 1 && !r.trim);
     open_as(&pc, 6, ETA_FMT_S16_LE, 48000, 1, 125, 9000 * MS);
-    { uint8_t us[4]; eta_put32(us, 750); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(TAG_BUFFER_US, us, 4); post(&pc, 9000 * MS); }
-    assert(r.buffer_us == 750 && !r.open && eta_get32(last(ETA_T_CAPS, TAG_BUFFER_US)) == 750);
-    { uint8_t us[4]; eta_put32(us, 350); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(TAG_BUFFER_US, us, 4); post(&pc, 12000 * MS); }
+    { uint8_t us[4]; eta_put32(us, 750); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BUFFER_US, us, 4); post(&pc, 9000 * MS); }
+    assert(r.buffer_us == 750 && !r.open && eta_get32(last(ETA_T_CAPS, ETA_TAG_BUFFER_US)) == 750);
+    { uint8_t us[4]; eta_put32(us, 350); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BUFFER_US, us, 4); post(&pc, 12000 * MS); }
     assert(r.buffer_us == 750 && code() == ETA_ERR_BAD_SETTING);
     fresh(20);   /* and none of it in normal mode */
     hello(&pc, 1, 1, 0);
-    assert(!last(ETA_T_CAPS, TAG_BUFFER_US));
+    assert(!last(ETA_T_CAPS, ETA_TAG_BUFFER_US));
     open_as(&pc, 1, ETA_FMT_S16_LE, 48000, 1, 125, 0);
     assert(code() == ETA_ERR_BAD_PACKET_SIZE);
 
