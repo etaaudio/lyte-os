@@ -1,6 +1,7 @@
 # The quiet test: which changes are real improvements
 
 * **Status:** built, not run on a Pi yet (2026-12-23). The rules below were set before any result was seen.
+  The owner set rule 1 the same day: "As long as we go down 1, it is an improvement."
 
 One card goes through every version by itself while music plays, changing every 30 seconds. So a busy Mac, the cable and the DAC
 are nearly the same for all of them, and nobody has to swap cards.
@@ -28,7 +29,8 @@ windows for each version at each size. The second round takes the sizes in the o
 
 A version beats today's card only if all of these hold:
 
-1. At least 10 interrupts a second fewer in total (the middle value).
+1. At least 1 interrupt a second fewer in total, on average. If the readings vary so much that the difference could be chance, the answer
+   is UNSURE, and more rounds are needed.
 2. No more missing sound or running dry at any size. At 10 ms and up: at most 1.5 times today's, so none if today's has none.
    Under 10 ms: at most 1.5 times today's plus 5 a window.
 3. No more windows with late packets than today's card (up to a third more is taken as chance).
