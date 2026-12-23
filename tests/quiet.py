@@ -37,7 +37,7 @@ def judge(rows):
     if base not in ways: return ["no windows of the first way, " + base]
     for w in sorted(ways, key=lambda w: med(w, "total")):
         out.append(f"{w:>7}: {med(w, 'total'):.0f} a second (USB {med(w, 'usb'):.0f}, Ethernet {med(w, 'eth'):.0f}, timer {med(w, 'timer'):.0f}), sound core {med(w, 'core1'):.0f}, {med(w, 'memory'):.1f} MB")
-        why, unsure = [], []
+        why, unsure, few = [], [], ""
         for s in sets:
             a, b = pick(w, s), pick(base, s)
             quiet_a, quiet_b = [r for r in a if not r["late"]], [r for r in b if not r["late"]]
@@ -47,9 +47,13 @@ def judge(rows):
             elif bad(quiet_a) > bad(quiet_b) * 1.5 + (0 if float(s.split("/")[0]) >= 10 else 5): why.append(f"more missing at {s}")
             if a and b and late(a) > late(b) + .34: why.append(f"more late packets at {s}")   # the card could cause those too
         if w != base:
-            if med(w, "total") > med(base, "total") - 10: why.append("not at least 10 interrupts fewer")
+            a, b = [r["total"] for r in pick(w)], [r["total"] for r in pick(base)]
+            fewer = statistics.mean(b) - statistics.mean(a)
+            chance = 2 * sum(statistics.variance(x) / len(x) if len(x) > 1 else 0 for x in (a, b)) ** .5   # how far apart two equal ways can easily land
+            if fewer < 1: why.append("not at least 1 interrupt fewer")
+            elif fewer < chance: few = f"{fewer:.1f} fewer could be chance ({chance:.1f})"
             if med(w, "core1") > med(base, "core1") + 5: why.append("more interrupts on the sound core")
-            out.append("         " + ("NO: " + "; ".join(why) if why else "UNSURE, too few quiet windows at " + ", ".join(unsure) if unsure else "YES, better"))
+            out.append("         " + ("NO: " + "; ".join(why) if why else "UNSURE, too few quiet windows at " + ", ".join(unsure) if unsure else "UNSURE, " + few if few else "YES, better"))
     return out
 
 def check():
@@ -58,7 +62,9 @@ def check():
     old = [r("10/50", 140, 0)] * 4
     assert "YES" in said(old + [r("0/500", 30, 0)] * 4, "0/500")
     assert "more missing" in said(old + [r("0/500", 30, 0)] * 3 + [r("0/500", 30, 4)], "0/500")
-    assert "not at least" in said(old + [r("10/500", 135, 0)] * 4, "10/500")
+    assert "YES" in said(old + [r("10/500", 139, 0)] * 4, "10/500")
+    assert "not at least" in said(old + [r("10/500", 140, 0)] * 4, "10/500")
+    assert "chance" in said(old + [r("10/500", t, 0) for t in (130, 146, 131, 147)], "10/500")
     assert "UNSURE" in said(old + [r("0/500", 30, 0)] * 2 + [r("0/500", 30, 9, late=7)], "0/500")
     assert "more late" in said(old + [r("0/500", 30, 9, late=7)] * 4, "0/500")
     assert "sound core" in said(old + [r("0/500", 30, 0, core1=40)] * 4, "0/500")
