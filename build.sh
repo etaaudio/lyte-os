@@ -105,7 +105,7 @@ if ! dpkg -s $pkgs >/dev/null 2>&1; then
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
 fi
-mkdir -p $OUT ~/inc
+mkdir -p ~/out $OUT ~/inc
 # musl has no kernel headers; lend it the system's, after its own.
 ln -sfn /usr/include/linux ~/inc/linux; ln -sfn /usr/include/asm-generic ~/inc/asm-generic
 ln -sfn /usr/include/aarch64-linux-gnu/asm ~/inc/asm

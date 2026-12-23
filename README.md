@@ -19,6 +19,47 @@ DAC. A Windows PC and other DACs haven't been tested properly yet.
 At 2 ms and less the music still has gaps. The fast cards start at 1 ms: choose more in `eta-tui` (`b`).
 Nobody expects them to sound different: the point is control, few interrupts, and a device that does one job.
 
+## Measured
+
+On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable, 2026-12-23.
+Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide, not a promise.
+
+**Interrupts a second, by source**
+
+| Card | Buffer, send cycle | Timer | USB chip | Ethernet | Total |
+|---|---|---|---|---|---|
+| Normal | 20 ms, 0.25 ms | 101 | 100 | 23 | **223** |
+| Normal | 10 ms, 0.25 ms | 201 | 100 | 22 | **323** |
+| Fast | 2 ms, 0.125 ms | 111-119 | 100 | 31-33 | **246-255** |
+| Fast | 500 ms, 4 ms | 110-113 | 100 | 30-33 | **242-249** |
+| Notick | 20 ms, 0.5 ms | 20-21 | 100 | 31-33 | **153-155** |
+
+The normal card stays at about 223 from 16 ms up, whatever the send cycle. The fast cards keep one core busy all the time,
+which an interrupt count doesn't show.
+
+**Gaps in the music**
+
+| Card | Buffer, send cycle | Watched for | Gaps |
+|---|---|---|---|
+| Normal | 40 combinations, 10 to 50 ms | 10 seconds each | 0 |
+| Notick | 20 ms, 0.5 ms | nearly 5 minutes | **0** |
+| Fast | 500 ms, 4 ms | 1 minute | 0 |
+| Fast | 2 ms, 0.125 ms | 2 minutes, twice | 0 and 3: the Mac's player fell behind in the second |
+
+**The rest**
+
+| What | Result |
+|---|---|
+| Memory in use, fast and notick cards | 92 MB |
+| Programs running | 2 |
+| Linux's start to ready | 3.6 seconds |
+| Smallest queue the USB chip played from without running out | 0.5 ms for 10 minutes, with silence; 0.375 ms ran out within 30 seconds |
+| Longest time the Pi was held up in that test | 0.62 ms |
+| Speed correction by ETA at 2 ms, over 2 minutes | average -4.6 ppm, plus or minus 6.2 |
+
+The clang card, other sample rates and other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
+`docs/designs/fast-mode.md`.
+
 ## Get it
 
 GitHub builds every card: open **Actions**, pick the newest **Build cards** run, and download one under **Artifacts** (you
