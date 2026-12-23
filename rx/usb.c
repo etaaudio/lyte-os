@@ -57,7 +57,7 @@ static struct {
     uint64_t tick;                   /* when `now` last went up */
     bool on, sure;
 } F = { .look = -1 };
-enum { F_LEARN = 480, F_CHECK = 2400, F_SAME = 100 };   /* microframes */
+enum { F_LEARN = 480, F_CHECK = 2400, F_SAME = 160 };   /* microframes; SAME: longer than between two reports */
 
 uint64_t now_ns(void)
 {
