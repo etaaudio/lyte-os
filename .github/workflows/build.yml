@@ -28,7 +28,7 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             sudo git ca-certificates curl perl gcc libc6-dev python3 \
-            python3-venv make ninja-build pkg-config libglib2.0-dev flex bison xz-utils
+            python3-venv make ninja-build pkg-config libglib2.0-dev flex bison xz-utils bzip2
       - uses: actions/cache@v6
         id: qemu
         with:
