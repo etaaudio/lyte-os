@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Lyte OS. Never writes to a disk or card. On a Mac it builds in a Linux copy (setup-mac.sh); on Arm Debian 13,
-# as on GitHub (.github/workflows/build.yml), right there: it then needs sudo, git, curl, perl and qemu-system-arm.
+# as on GitHub (.github/workflows/build.yml), right there: it then needs sudo, git, curl, perl and QEMU 11.2 or newer.
 #   ./build.sh           build/lyte-os-card.img, for Raspberry Pi Imager, and the same files in build/sdcard
 #   ./build.sh test      quick checks of the settings and the ETA rules, on the Mac (the USB check runs in every build)
 #   ./build.sh play      ETA's own sender plays to the receiver, in the Linux copy

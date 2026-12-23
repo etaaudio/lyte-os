@@ -27,11 +27,25 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            sudo git ca-certificates curl perl gcc libc6-dev python3
-          # Debian 13's own emulator (10.0) starts the Pi again as soon as the watchdog is on; 11 is fine.
-          echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends -t trixie-backports qemu-system-arm
+            sudo git ca-certificates curl perl gcc libc6-dev python3 \
+            python3-venv make ninja-build pkg-config libglib2.0-dev flex bison xz-utils
+      - uses: actions/cache@v6
+        id: qemu
+        with:
+          path: /opt/qemu
+          key: qemu-11.2.0-debian13-arm64
+      # Before 11.2 QEMU's Pi starts again the moment the watchdog is set, instead of when it runs out. Debian has 11.1 at most.
+      - name: Emulator (made once, then kept)
+        if: steps.qemu.outputs.cache-hit != 'true'
+        run: |
+          cd /tmp
+          curl -fsSO https://download.qemu.org/qemu-11.2.0.tar.xz
+          echo 'baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5  qemu-11.2.0.tar.xz' | sha256sum -c
+          tar xf qemu-11.2.0.tar.xz
+          cd qemu-11.2.0
+          ./configure --prefix=/opt/qemu --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=internal
+          make -j"$(nproc)" install
+      - run: echo /opt/qemu/bin >> "$GITHUB_PATH"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
