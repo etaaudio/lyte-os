@@ -78,3 +78,15 @@ when the Pi rests. The cause isn't known.
 - **Fast card at 500 ms, 4 ms sends, on the Pi:** 242-249 (timer 110-113, USB 100, Ethernet 30-33), no gaps in a minute. Same as at 2 ms.
 - **Normal card:** USB reports every 20 ms instead of 10 would make 50 USB interrupts. If the unexplained timer interrupts follow the
   DAC wake-ups, they halve too: about 125 in total. It needs a buffer of about 26 to 30 ms, over the 20 ms goal.
+
+## Ethernet: 19 to 33 a second (2026-12-23)
+
+| Card and state | eth0 |
+|---|---|
+| Notick, nothing playing | 19 |
+| Normal, playing or not | 22-23 |
+| Fast and notick, playing | 30-33 |
+
+The send cycle doesn't change it (0.125 and 4 ms: the same), so it isn't the music's packets: the receiver collects those itself, with the
+chip's interrupts off. Likely, not measured: about 20 a second are the 50 ms limit on keeping them off (`gro_flush_timeout`), and the rest
+the Pi's own reports to the sender leaving. In normal mode those fall together with the shared wake-up more often.

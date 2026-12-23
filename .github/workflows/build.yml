@@ -27,7 +27,11 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            sudo git ca-certificates curl perl gcc libc6-dev python3 qemu-system-arm
+            sudo git ca-certificates curl perl gcc libc6-dev python3
+          # Debian 13's own emulator (10.0) starts the Pi again as soon as the watchdog is on; 11 is fine.
+          echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends -t trixie-backports qemu-system-arm
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
