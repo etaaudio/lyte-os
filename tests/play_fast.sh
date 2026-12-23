@@ -9,7 +9,7 @@ ip link add eth8 type veth peer name eth8 netns lytefast
 ip link set eth8 up; ip -n lytefast link set eth8 up; ip -n lytefast link set lo up
 trap 'kill $R 2>/dev/null; ip link del eth8; ip netns del lytefast; rm -rf "$d"' EXIT
 sleep 2
-for set in "5 250" "1 250" "1 125" "0.75 125" "0.5 125"; do
+for set in "20 500" "5 250" "1 250" "1 125" "0.75 125" "0.5 125"; do
     set -- $set
     echo "lyte.fast=1 lyte.buffer_ms=$1" >/tmp/lyte-fast.txt
     chrt -f 50 $rx </dev/null >"$d/rx" 3>/dev/null & R=$!
@@ -28,7 +28,7 @@ for set in "5 250" "1 250" "1 125" "0.75 125" "0.5 125"; do
     echo "$1 ms, sends of $2 us: $([ $clean = 1 ] && echo "clean at try $try" || echo "not clean here in $try tries"): ${r:-}"
     echo "   sender: $(grep -E 'level' "$d/pc.log" | tail -1 | cut -c1-150)"
     grep -q "receiver buffer\|refus\|bad packet" "$d/pc.log" && grep -m2 "receiver buffer\|refus\|bad packet" "$d/pc.log"
-    [ $clean = 1 ] || case $1 in 5|1) bad=1 ;; esac
+    [ $clean = 1 ] || case $1 in 20|5|1) bad=1 ;; esac
     kill $R; wait $R 2>/dev/null
 done
 [ $bad = 0 ] && echo "ok fast mode with ETA's own sender"

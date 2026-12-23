@@ -1,6 +1,6 @@
-# Builds every card on an Arm computer, in the same Debian as the Mac's Linux copy, and starts each in the emulator.
-# update-parts.yml runs it on a newer eta-protocol. A tag like v0.1.0 (the number in VERSION) also makes a draft release of them, if all four are fine.
-name: Build cards
+# Builds the card on an Arm computer, in the same Debian as the Mac's Linux copy, and starts it in the emulator.
+# update-parts.yml runs it on a newer eta-protocol. A tag like v0.1.0 (the number in VERSION) also makes a draft release of it, if every check passed.
+name: Build the card
 on:
   push:
     branches: [main]
@@ -19,10 +19,6 @@ jobs:
     runs-on: ubuntu-24.04-arm
     container: debian:13
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        card: [normal, fast, notick, clang]
     env:
       SLOW: 2   # the emulator gets twice the time it needs on a Mac
     steps:
@@ -54,19 +50,18 @@ jobs:
           ref: ${{ inputs.ref }}
           submodules: recursive
           persist-credentials: false
-      - name: Build the ${{ matrix.card }} card and start it in the emulator
-        run: |
-          if [ ${{ matrix.card }} = normal ]; then ./build.sh && ./build.sh emulate; else ./build.sh ${{ matrix.card }}; fi
+      - run: ./build.sh
+      - run: ./build.sh emulate
       - uses: actions/upload-artifact@v7
         with:
-          name: lyte-os-${{ matrix.card }}-card
-          path: build/*-card.img
+          name: lyte-os-card
+          path: build/lyte-os-card.img
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: logs-${{ matrix.card }}
+          name: logs
           path: build/**/*.log
   play:   # ETA's own Linux sender plays to the receiver over a pretend cable; every sample must arrive
     runs-on: ubuntu-24.04-arm
@@ -97,17 +92,15 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: lyte-os-*-card
+          name: lyte-os-card
           path: cards
-          merge-multiple: true
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(cat VERSION); [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "VERSION says $v, the tag $GITHUB_REF_NAME"; exit 1; }
           eta=$(cat eta-protocol/VERSION)
-          cd cards; [ "$(ls ./*-card.img | wc -l)" = 4 ]
-          for f in *-card.img; do mv "$f" "${f%-card.img}-$v-card.img"; done
+          cd cards; mv lyte-os-card.img "lyte-os-$v-card.img"
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
           sed "s/@V@/$v/g; s/@ETA@/$eta/g" docs/release-notes.md > notes.md
           gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS $v" --notes-file notes.md

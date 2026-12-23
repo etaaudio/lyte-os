@@ -1,10 +1,10 @@
-# Publishes the cards that a finished run built as the one rolling pre-release `beta`. update-parts.yml starts it after an
+# Publishes the card that a finished run built as the one rolling pre-release `beta`. update-parts.yml starts it after an
 # update that passed every test. By hand: give the number of a passed run on main. A person makes the v* releases.
 name: Beta
 on:
   workflow_dispatch:
     inputs:
-      run: { description: The run that built the cards, required: true, type: string }
+      run: { description: The run that built the card, required: true, type: string }
 permissions:
   contents: write
   actions: read
@@ -22,12 +22,11 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - run: |
-          gh run download "$RUN" --pattern 'lyte-os-*-card' --dir got
-          mkdir cards && mv got/*/*-card.img cards/ && cd cards && [ "$(ls ./*.img | wc -l)" = 4 ]
+          gh run download "$RUN" --name lyte-os-card --dir cards && cd cards
           name="$(date -u +%Y-%m-%d)-$(git rev-parse --short HEAD)"
-          for f in *-card.img; do mv "$f" "${f%-card.img}-beta-card.img"; done
+          mv lyte-os-card.img lyte-os-beta-card.img
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
-          { echo "**A beta, made by GitHub without a person. Not played on a real Pi:** the cards only started in an emulator, which has no USB. The newest one replaces the last."
+          { echo "**A beta, made by GitHub without a person. Not played on a real Pi:** this card only started in an emulator, which has no USB. The newest one replaces the last."
             echo
             sed "s/-@V@-card/-beta-card/g; s/@ETA@/$(cat eta-protocol/VERSION) (eta-protocol $(git -C eta-protocol rev-parse --short HEAD))/g; s/^\*\*Experimental.\*\* //; /^\*\*Tested by GitHub/d; s/ at this tag\././" docs/release-notes.md; } > notes.md
           cat notes.md

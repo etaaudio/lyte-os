@@ -10,7 +10,7 @@ int main(void)
     assert(settings_parse(&s, "a=1 lyte.name=Desk-2 lyte.buffer_ms=30 maxcpus=1 lyte.test=tone\n") == 0);
     assert(!strcmp(s.name, "Desk-2") && s.buffer_ms == 30 && !strcmp(s.test, "tone"));
     assert(settings_parse(&s, "lyte.buffer_ms=0.75 lyte.fast=1") == 0 && s.fast && s.buffer_us == 750);
-    assert(settings_parse(&s, "lyte.fast=1") == 0 && s.buffer_us == 1000 && settings_parse(&s, "lyte.fast=1 lyte.buffer_ms=0.4") == 1 && s.buffer_us == 1000);
+    assert(settings_parse(&s, "lyte.fast=1") == 0 && s.buffer_us == 20000 && settings_parse(&s, "lyte.fast=1 lyte.buffer_ms=0.4") == 1 && s.buffer_us == 20000);
     const char *bad[] = { "lyte.buffer_ms=0.75", "lyte.buffer_ms=12.5", "lyte.fast=2", "lyte.buffer_ms=9", "lyte.buffer_ms=501", "lyte.buffer_ms=", "lyte.buffer_ms=-30", "lyte.buffer_ms=20x",
         "lyte.buffer_ms=99999999999999999999", "lyte.name=", "lyte.name=a/b", "lyte.name=\"Living",
         "lyte.name=abcdefghijklmnopqrstuvwxyz1234567", "lyte.test=abcdefghijkl",

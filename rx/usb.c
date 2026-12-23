@@ -51,7 +51,7 @@ static struct {
  * late. Finished pieces are reported every 10 ms, all there are: "now minus how many are done", the least seen, is start. A wrong
  * start is always too early, so there is never less queued than it thinks. */
 static struct {
-    int look;                        /* the chip's count, times it ran out (usbtest/0002-*.patch) */
+    int look;                        /* the chip's count, times it ran out (kernel/0002-*.patch) */
     int64_t now, start, sent, done, low, from, calm;   /* calm: until then, running out has been counted already */
     unsigned mf, dry;
     uint64_t tick;                   /* when `now` last went up */
