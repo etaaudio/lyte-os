@@ -1,5 +1,5 @@
 /* Direct USB Audio Class 2 output, from ODE's usb_out.c (etaaudio/ETA, branch usb-direct). The DAC's explicit
- * feedback sets how many frames each packet carries. Finished pieces are only reported about every 10 ms
+ * feedback sets how many frames each packet carries. Finished pieces are only reported about every 16 ms
  * (kernel/0001-*.patch), so how much is queued is worked out from the clock. SPDX-License-Identifier: MIT */
 #define _GNU_SOURCE
 #include "usb.h"
@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { N_FB = 4, MAX_PACKS = 32, SLOT = 8192, HIGH_SPEED = 3, NUDGE_NS = 10000 };   /* SLOT: 8 packets of at most 1,024 bytes */
+enum { N_FB = 8, MAX_PACKS = 32, SLOT = 8192, HIGH_SPEED = 3, NUDGE_NS = 10000 };   /* SLOT: 8 packets of at most 1,024 bytes */
 enum { FAST_PIECES = 256, FAST_SLOT = 1024, FB_AT = FAST_PIECES, N_ALL = FAST_PIECES + N_FB };   /* fast mode: one packet a piece */
 _Static_assert(FAST_PIECES * FAST_SLOT == USB_PIECES * SLOT, "both modes share the room; the feedback's comes after it");
 #define MEM_BYTES ((size_t)USB_PIECES * SLOT + N_FB * FAST_SLOT)
@@ -48,7 +48,7 @@ static struct {
 } u = { .fd = -1 };
 
 /* Fast mode: what is playing, by the USB chip's own count of microframes (0.125 ms). `start` is when piece 0 began, had none ever been
- * late. Finished pieces are reported every 10 ms, all there are: "now minus how many are done", the least seen, is start. A wrong
+ * late. Finished pieces are reported every 16 ms, all there are: "now minus how many are done", the least seen, is start. A wrong
  * start is always too early, so there is never less queued than it thinks. */
 static struct {
     int look;                        /* the chip's count, times it ran out (kernel/0002-*.patch) */
@@ -336,7 +336,7 @@ static bool submit(xfer *x, uint8_t ep, unsigned packs, unsigned bytes)
     return !u.dead;
 }
 
-static void submit_fb(xfer *x)   /* 4 ms each, so four of them outlast a 10 ms sleep */
+static void submit_fb(xfer *x)   /* 4 ms each, so eight of them outlast the 16 ms between reports */
 {
     unsigned packs = 32u >> u.a->fb_shift, len = u.a->fb_max < 4 ? u.a->fb_max : 4;
     if (!packs) packs = 1;
@@ -361,7 +361,7 @@ static void take_fb(const xfer *x)
 }
 
 /* Lets everything queued play out, at most 24 ms, rather than cancel it. Cancelling some 20 transfers under way, with the
- * USB chip answering only every 10 ms, is the suspect for the DAC vanishing at a change of rate on the real Pi. */
+ * USB chip answering only every 10 ms then, is the suspect for the DAC vanishing at a change of rate on the real Pi. */
 static void drain(void)
 {
     uint64_t end = now_ns() + 100000000;

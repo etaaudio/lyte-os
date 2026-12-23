@@ -34,6 +34,7 @@ static void run(double secs, int64_t keep)
 int main(void)
 {
     pieces = 1;
+    every = 16 * MS;
     need_ns = 100000;
     for (int i = 0; i < 6; i++) {
         memcpy(desc, good, desc_n = sizeof good);
@@ -47,8 +48,10 @@ int main(void)
         run(5, 500000);
         printf("USB %+.0f ppm: thinks at most %.2f ms too much, %.2f too little, dry %u\n", usb_ppm, over, under, u.n.dry);
         assert(over < .06 && under < .27 && !u.n.dry && !underruns);
-        uint64_t f = u.n.frames;
+        uint64_t f = u.n.frames, fb = u.n.feedback, k = irqs;
         run(5, 750000);
+        assert(irqs - k < 5 * 63 + 2);
+        assert(u.n.feedback - fb > 5 * 245);   /* the DAC's feedback never pauses: one every 4 ms */
         assert((double)(u.n.frames - f) > 5 * 44100 * .995 && (double)(u.n.frames - f) < 5 * 44100 * 1.005);
         run_to(T + 3 * MS);   /* held up for longer than what is queued */
         run(1, 750000);
