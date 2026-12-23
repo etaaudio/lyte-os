@@ -4,7 +4,7 @@
 #ifndef RX_LABEL
 #define RX_LABEL "interrupts/s by source"
 #endif
-#include "../eta/eta_timeline.h"
+#include "../eta-protocol/common/eta_timeline.h"
 #include <stdio.h>
 #include <string.h>
 

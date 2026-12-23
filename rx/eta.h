@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT */
 #ifndef LYTE_ETA_H
 #define LYTE_ETA_H
-#include "../eta/eta_proto.h"
+#include "../eta-protocol/common/eta_proto.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

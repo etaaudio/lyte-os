@@ -13,8 +13,7 @@ command -v brew >/dev/null || die "install Homebrew first: https://brew.sh"
 say "Tools"
 brew install git lima qemu
 
-say "ETA, for reference"
-mkdir -p work
-[ -d work/eta/.git ] || git clone https://github.com/etaaudio/ETA work/eta
+say "The ETA protocol"
+git submodule update --init
 
 say "Done. Now run: ./build.sh"

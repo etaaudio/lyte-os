@@ -3,7 +3,7 @@
 Run: python3 tests/ask.py [seconds between readings]. SPDX-License-Identifier: MIT"""
 import os, re, socket, struct, sys, time
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-T = {a + "_" + b: int(c, 0) for a, b, c in re.findall(r"ETA_(T|TAG)_(\w+) *= *(0x[0-9A-Fa-f]+|\d+)", open(root + "/eta/eta_proto.h").read())}
+T = {a + "_" + b: int(c, 0) for a, b, c in re.findall(r"ETA_(T|TAG)_(\w+) *= *(0x[0-9A-Fa-f]+|\d+)", open(root + "/eta-protocol/common/eta_proto.h").read())}
 f = lambda tag, v: bytes([tag, len(v)]) + v
 tlv = f(T["TAG_VERSIONS"], b"\1") + f(T["TAG_DEVICE_ID"], b"lyte-os-ask-only")
 hello = struct.pack("<2sBBHH", b"WF", 1, T["T_HELLO"], 5, len(tlv)) + tlv

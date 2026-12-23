@@ -1,5 +1,5 @@
 # Builds every card on an Arm computer, in the same Debian as the Mac's Linux copy, and starts each in the emulator.
-# A tag like v0.1.0 (the number in VERSION) also makes a draft release of them, if all four are fine.
+# update-parts.yml runs it on a newer eta-protocol. A tag like v0.1.0 (the number in VERSION) also makes a draft release of them, if all four are fine.
 name: Build cards
 on:
   push:
@@ -8,10 +8,11 @@ on:
     paths-ignore: ['docs/**', '**.md']
   pull_request:
   workflow_dispatch:
+  workflow_call: { inputs: { ref: { type: string } } }
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   card:
@@ -50,6 +51,8 @@ jobs:
       - run: echo /opt/qemu/bin >> "$GITHUB_PATH"
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
           persist-credentials: false
       - name: Build the ${{ matrix.card }} card and start it in the emulator
         run: |
@@ -65,15 +68,32 @@ jobs:
         with:
           name: logs-${{ matrix.card }}
           path: build/**/*.log
+  play:   # ETA's own Linux sender plays to the receiver over a pretend cable; every sample must arrive
+    runs-on: ubuntu-24.04-arm
+    container: { image: 'debian:13', options: --privileged }
+    timeout-minutes: 15
+    steps:
+      - run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            sudo git ca-certificates gcc libc6-dev python3 iproute2 util-linux procps
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+          persist-credentials: false
+      - run: ./build.sh play
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: card
+    needs: [card, play]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -85,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(cat VERSION); [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "VERSION says $v, the tag $GITHUB_REF_NAME"; exit 1; }
-          eta=$(sed -n 's/^ETA=v\([0-9.]*\).*/\1/p' build.sh); [ -n "$eta" ]
+          eta=$(cat eta-protocol/VERSION)
           cd cards; [ "$(ls ./*-card.img | wc -l)" = 4 ]
           for f in *-card.img; do mv "$f" "${f%-card.img}-$v-card.img"; done
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
