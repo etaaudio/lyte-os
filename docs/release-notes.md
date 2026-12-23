@@ -11,7 +11,7 @@
 
 **You need:** a Raspberry Pi 4, a USB DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer.
 
-**Tested by GitHub:** each card starts in an emulator, which has no USB. Earlier builds of the normal, fast and notick cards played on one real Pi 4 with one DAC. These exact files haven't, nor has the clang card, a Windows PC or another DAC.
+**Tested by GitHub:** each card starts in an emulator, which has no USB. Earlier builds of all four cards played on one real Pi 4 with one DAC. These exact files haven't, nor have a Windows PC or another DAC been tested properly.
 
 **Good to know:** any computer with ETA on the same cable can pair by itself. The fast cards start at a 1 ms buffer, where music still has gaps: choose 20 ms with `b` in `eta-tui`.
 
