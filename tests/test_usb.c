@@ -54,6 +54,7 @@ static int pieces = 8;             /* packets in each transfer of sound */
 static uint64_t need_ns;           /* how long before it plays sound must be there */
 static uint64_t start_ns = MS / 2;   /* from queueing the first piece to it playing */
 static double dac_ppm, usb_ppm;
+static uint64_t every = 10 * MS;   /* between two reports */
 static unsigned long long irqs, underruns;
 static unsigned cancelled;   /* transfers cut off by a change of format */
 
@@ -61,7 +62,7 @@ static uint64_t next_irq(void)   /* the first moment there is something to repor
 {
     uint64_t e = UINT64_MAX;
     for (int i = 0; i < nq; i++) if (q[i].end > reported && q[i].end < e) e = q[i].end;
-    return e == UINT64_MAX || e > last_irq + 10 * MS ? e : last_irq + 10 * MS;
+    return e == UINT64_MAX || e > last_irq + every ? e : last_irq + every;
 }
 static void run_to(uint64_t t)
 {

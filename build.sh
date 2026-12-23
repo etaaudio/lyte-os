@@ -133,7 +133,7 @@ fi
 cd $SRC
 [ "$(git rev-parse HEAD)" = $LINUX ] || git checkout -q -f $LINUX
 git checkout -q -f . && for p in ~/lyte/kernel/*.patch; do patch -p1 --batch --forward <"$p"; done
-grep -q 'imod_interval = 10000000;' drivers/usb/host/xhci-pci.c
+grep -q 'imod_interval = 16000000;' drivers/usb/host/xhci-pci.c
 echo "== Kernel"
 cp ~/lyte/kernel/initramfs.list . && sed -i "s#^file /init starter#file /init $OUT/starter#; s#^file /receiver receiver#file /receiver $OUT/receiver#" initramfs.list
 $make KCONFIG_ALLCONFIG=$HOME/lyte/kernel/lyte.config allnoconfig

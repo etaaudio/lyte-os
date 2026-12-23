@@ -108,8 +108,8 @@ static void check_dac(void)   /* once a second */
     uint64_t t = now_ns() - from;
     if (t < 1000 * MS) return;
     const usb_stats *c = usb_count();
-    double fps = (double)(c->frames - was.frames) * 1e9 / (double)t;   /* seen in 10 ms steps, so within 2% */
-    bool ok = fps > dac_rate * .98 && fps < dac_rate * 1.02 && c->bad == was.bad && (s.fast || c->dry == was.dry) && c->feedback != was.feedback;
+    double fps = (double)(c->frames - was.frames) * 1e9 / (double)t;   /* seen in 16 ms steps, so within 3% */
+    bool ok = fps > dac_rate * .97 && fps < dac_rate * 1.03 && c->bad == was.bad && (s.fast || c->dry == was.dry) && c->feedback != was.feedback;
     if (ok != said) printf("receiver: DAC %s: %.0f samples a second, %u bad, %u dry, %u feedback\n", ok ? "good" : "NOT good",
                            fps, c->bad - was.bad, c->dry - was.dry, c->feedback - was.feedback);
     said = ok;
