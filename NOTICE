@@ -1,0 +1,11 @@
+Lyte OS contains, or is built from:
+
+- Linux kernel, GPL-2.0 with syscall note. https://github.com/raspberrypi/linux at
+  ffa063910ce57d4d61d31097eb8e5bf2439d336c, with the patches in kernel/ and usbtest/. Those patches are
+  GPL-2.0 too, not MIT. Anyone who gets a card or device
+  with it must be able to get this source.
+- Raspberry Pi start-up files (start4.elf, fixup4.dat), under LICENCE.broadcom, only for Raspberry Pi devices.
+  https://github.com/raspberrypi/firmware at 1.20260915.
+- ETA, MIT, Copyright (c) 2026 etaaudio: the files in eta/. https://github.com/etaaudio/ETA at
+  2eca5faa50919dfd8fff0005c3a1d7918bf65809.
+- musl C library, MIT. https://musl.libc.org

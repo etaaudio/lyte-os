@@ -1,0 +1,7 @@
+# What is inside the kernel file: two programs and nothing else.
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+dir /proc 0755 0 0
+dir /sys 0755 0 0
+file /init starter 0755 0 0
+file /receiver receiver 0755 0 0

@@ -1,0 +1,11 @@
+--- a/drivers/usb/host/xhci-pci.c
++++ b/drivers/usb/host/xhci-pci.c
+@@ -590,7 +590,7 @@
+ 	xhci = hcd_to_xhci(hcd);
+ 
+ 	/* imod_interval is the interrupt moderation value in nanoseconds. */
+-	xhci->imod_interval = 40000;
++	xhci->imod_interval = 10000000;
+ 
+ 	retval = xhci_gen_setup(hcd, xhci_pci_quirks);
+ 	if (retval)

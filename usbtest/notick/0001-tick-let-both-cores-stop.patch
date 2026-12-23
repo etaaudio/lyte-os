@@ -1,0 +1,39 @@
+--- a/kernel/time/tick-sched.c
++++ b/kernel/time/tick-sched.c
+@@ -221,9 +221,6 @@
+ 	tick_cpu = READ_ONCE(tick_do_timer_cpu);
+ 
+ 	if (IS_ENABLED(CONFIG_NO_HZ_COMMON) && unlikely(tick_cpu == TICK_DO_TIMER_NONE)) {
+-#ifdef CONFIG_NO_HZ_FULL
+-		WARN_ON_ONCE(tick_nohz_full_running);
+-#endif
+ 		WRITE_ONCE(tick_do_timer_cpu, cpu);
+ 		tick_cpu = cpu;
+ 	}
+@@ -1197,21 +1194,11 @@
+ 	if (unlikely(report_idle_softirq()))
+ 		return false;
+ 
+-	if (tick_nohz_full_enabled()) {
+-		int tick_cpu = READ_ONCE(tick_do_timer_cpu);
+-
+-		/*
+-		 * Keep the tick alive to guarantee timekeeping progression
+-		 * if there are full dynticks CPUs around
+-		 */
+-		if (tick_cpu == cpu)
+-			return false;
+-
+-		/* Should not happen for nohz-full */
+-		if (WARN_ON_ONCE(tick_cpu == TICK_DO_TIMER_NONE))
+-			return false;
+-	}
+-
++	/*
++	 * Lyte OS: the core that keeps the time may stop too, though the other
++	 * is busy without a tick. The USB chip wakes it every 10 ms, and it
++	 * brings the time up to date whenever it wakes.
++	 */
+ 	return true;
+ }
+ 
