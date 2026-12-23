@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds Lyte OS. Never writes to a disk or card. On a Mac it builds in a Linux copy (setup-mac.sh); on Arm Debian 13,
-# as on GitHub (.github/workflows/build.yml), right there: it then needs sudo, git, curl, perl and QEMU 11.2 or newer.
+# as on GitHub (.github/workflows/ci.yml), right there: it then needs sudo, git, curl, perl and QEMU 11.2 or newer.
 #   ./build.sh           build/lyte-os-card.img, for Raspberry Pi Imager, and the same files in build/sdcard
 #   ./build.sh test      quick checks of the settings and the ETA rules, on the Mac (the USB check runs in every build)
 #   ./build.sh play      ETA's own sender plays to the receiver, in the Linux copy
-#   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac (needs work/eta-mac)
+#   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac 
 #   ./build.sh fast      build/lyte-os-fast-card.img: small buffers, 1 ms at first, on a second core that never sleeps
 #   ./build.sh notick    build/lyte-os-notick-card.img: the fast card, with Linux's 100-a-second tick off on both cores
 #   ./build.sh clang     build/lyte-os-clang-card.img: the notick card, its kernel built by Clang with full LTO
@@ -12,13 +12,14 @@
 #   ./build.sh emulate   start the result in the emulator and check it
 set -euo pipefail
 cd "$(dirname "$0")"
+[ -f eta-protocol/common/eta_proto.h ] || git submodule update --init   # cloned without --recursive
 VM=lyte
 V=""
 HERE=$(uname -s)
 TAR=""; [ "$HERE" != Darwin ] || TAR="--no-xattrs --no-mac-metadata"
 LINUX=ffa063910ce57d4d61d31097eb8e5bf2439d336c   # raspberrypi/linux rpi-6.18.y, 2026-12-22
 FIRMWARE=1.20260915
-ETA=v0.5.0        # etaaudio/ETA: the only place that says which. eta/ holds its shared files (get_eta checks them); its sender only tests the receiver
+SENDER=8d57061424758adc577268e5a8d7b99357355c6b   # etaaudio/eta-sender: plays to the receiver in tests, never on a card
 FIRMWARE_SUMS='560ead37044d849325755d3684ac1f74654b3ce6450604a42df6dd832cda9ede  start4.elf
 d181d5055daebac22513d6904fa9ce21d1e99b852cc391af095ade6f0b45c400  fixup4.dat
 c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b  LICENCE.broadcom'
@@ -29,7 +30,7 @@ run_tests() {
     mkdir -p build
     cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_settings.c -o build/test_settings
     build/test_settings
-    cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_eta.c eta/*.c -o build/test_eta
+    cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_eta.c eta-protocol/common/eta_{proto,timeline}.c -o build/test_eta
     build/test_eta
     cc -std=gnu11 -O2 -Wall -Wextra -Werror tests/test_late.c -o build/test_late
     build/test_late
@@ -44,33 +45,33 @@ get_firmware() {
     (cd work/downloads/firmware && shasum -a 256 -c - <<<"$FIRMWARE_SUMS") || die "a start-up file isn't the expected one"
 }
 
-get_eta() {
-    [ -d work/eta ] || git clone -q https://github.com/etaaudio/ETA work/eta
-    git -C work/eta rev-parse -q --verify "$ETA^{commit}" >/dev/null || git -C work/eta fetch -q --tags || die "can't get ETA $ETA"
-    for f in eta/*; do git -C work/eta show "$ETA:common/${f#eta/}" | cmp -s - "$f" || die "$f isn't ETA's at the wanted version"; done
+get_sender() {   # its files only; it is built with our eta-protocol, not its own
+    [ -d work/eta-sender ] || git clone -q https://github.com/etaaudio/eta-sender work/eta-sender
+    git -C work/eta-sender rev-parse -q --verify "$SENDER^{commit}" >/dev/null || git -C work/eta-sender fetch -q || die "can't get eta-sender $SENDER"
+    rm -rf build/eta-sender && mkdir -p build/eta-sender
+    git -C work/eta-sender archive "$SENDER" linux mac windows/source_drv.h tests/stub_drv.c | tar xf - -C build/eta-sender
+    ln -s ../../eta-protocol build/eta-sender/eta-protocol
 }
 
-to_vm() {
-    # ETA_FROM=work/eta-mac: test that copy, unsaved changes included, instead of the wanted version
-    local from=${ETA_FROM:-work/eta} at=$ETA
-    [ -z "${ETA_FROM:-}" ] || at=$(git -C "$from" stash create)
-    git -C "$from" archive --prefix=eta-src/ "${at:-HEAD}" common linux windows/source_drv.h tests/stub_drv.c >build/eta-src.tar
-    tar cf - $TAR init rx eta kernel tests usbtest build/eta-src.tar | vm sh -c 'rm -rf ~/lyte && mkdir ~/lyte && tar xf - -C ~/lyte && tar xf ~/lyte/build/eta-src.tar -C ~/lyte'
+to_vm() {   # to_vm [more files]
+    tar cf - $TAR --exclude .git init rx eta-protocol kernel tests usbtest "$@" | vm sh -c 'rm -rf ~/lyte && mkdir ~/lyte && tar xf - -C ~/lyte'
 }
 
 play() {
-    get_eta
+    get_sender
     start_vm
-    to_vm
+    to_vm build/eta-sender
     vm bash -s <<'EOF'
 set -euo pipefail
-cd ~/lyte/eta-src/linux
-c=../common
+mkdir -p ~/out
+cd ~/lyte/build/eta-sender/linux
+c=../eta-protocol/common
 gcc -O2 -std=c11 -D_GNU_SOURCE -I$c eta-send/{main,net_tx,net_tx_udp,status,player}.c ../tests/stub_drv.c \
     $c/eta_{conf,proto,timeline,clock,testsignal,format,decode,flac}.c -o ~/out/eta-send -lm -lpthread
 cd ~/lyte
-gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -DRX_IF='"eth9"' -Ieta-src/common \
-    rx/{main,net,eta}.c eta/*.c tests/play_dac.c eta-src/common/eta_testsignal.c -o ~/out/play_rx
+c=eta-protocol/common
+gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -DRX_IF='"eth9"' -I$c \
+    rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_rx
 sudo bash tests/play.sh ~/out/play_rx ~/out/eta-send
 EOF
 }
@@ -112,13 +113,13 @@ ln -sfn /usr/include/linux ~/inc/linux; ln -sfn /usr/include/asm-generic ~/inc/a
 ln -sfn /usr/include/aarch64-linux-gnu/asm ~/inc/asm
 flags="-std=c11 -O2 -Wall -Wextra -Werror -static -s -fstack-protector-strong -idirafter $HOME/inc"
 musl-gcc $flags init/starter.c -o $OUT/starter
-if [ "$V" != -usbtest ]; then musl-gcc $flags rx/*.c eta/*.c -o $OUT/receiver
-else musl-gcc $flags '-DRX_LABEL="lasted 10 minutes"' usbtest/usbtest.c rx/eta.c rx/net.c eta/*.c -o $OUT/receiver; fi
+if [ "$V" != -usbtest ]; then musl-gcc $flags rx/*.c eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver
+else musl-gcc $flags '-DRX_LABEL="lasted 10 minutes"' usbtest/usbtest.c rx/eta.c rx/net.c eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver; fi
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usb.c -o ~/out/test_usb
 ~/out/test_usb
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbfast.c -o ~/out/test_usbfast
 ~/out/test_usbfast | tail -1
-gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbtest.c rx/eta.c rx/net.c eta/*.c -o ~/out/test_usbtest -lm
+gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbtest.c rx/eta.c rx/net.c eta-protocol/common/eta_{proto,timeline}.c -o ~/out/test_usbtest -lm
 ~/out/test_usbtest
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_starter.c -o ~/out/test_starter
 ~/out/test_starter
@@ -170,7 +171,6 @@ build() {
     run_tests
     say "Start-up files"
     get_firmware
-    get_eta
     start_vm
     to_vm
     local kept="work/downloads/linux-$LINUX.tar"   # its Git data, in case the download disappears
@@ -224,7 +224,7 @@ emulate() {
     [ -f build/sdcard/lyte.img ] || die "build first: ./build.sh"
     local a b c d h r=0
     # A sender on the emulated cable: message and field numbers come from ETA's own list.
-    python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta/eta_proto.h) & h=$!
+    python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
     emulate_one normal 30 'ok one core' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
         'user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' & a=$!
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
@@ -271,7 +271,7 @@ notick) V=-notick; build; emulate_two notick 'fast mode, buffer 1 ms' 'no DAC: n
 clang) V=-clang; build; emulate_two clang 'fast mode, buffer 1 ms' 'no DAC: nothing on USB'; tick clang 10 ;;
 test) run_tests ;;
 play) play ;;
-mac) tests/mac.sh work/eta-mac ;;
+mac) get_sender; tests/mac.sh build/eta-sender ;;
 emulate) emulate ;;
 *) die "use: ./build.sh [test|play|mac|emulate|usbtest|fast|notick|clang]" ;;
 esac

@@ -7,6 +7,6 @@ Lyte OS contains, or is built from:
   with it must be able to get this source.
 - Raspberry Pi start-up files (start4.elf, fixup4.dat), under LICENCE.broadcom, only for Raspberry Pi devices.
   https://github.com/raspberrypi/firmware at 1.20260915.
-- ETA, MIT, Copyright (c) 2026 etaaudio: the files in eta/. https://github.com/etaaudio/ETA at the version
-  named in build.sh (ETA=).
+- ETA, MIT, Copyright (c) 2026 etaaudio: https://github.com/etaaudio/eta-protocol at the commit that
+  eta-protocol/ links to.
 - musl C library, MIT. https://musl.libc.org

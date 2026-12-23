@@ -27,5 +27,5 @@ t += r'''int main(void) {
 }'''
 with tempfile.TemporaryDirectory() as d:
     open(d + "/w.c", "w").write(t)
-    subprocess.run(["cc", "-std=c11", "-O1", "-w", "-I.", d + "/w.c", "eta/eta_proto.c", "eta/eta_timeline.c", "-o", d + "/w"], check=True)
+    subprocess.run(["cc", "-std=c11", "-O1", "-w", "-I.", d + "/w.c", "eta-protocol/common/eta_proto.c", "eta-protocol/common/eta_timeline.c", "-o", d + "/w"], check=True)
     subprocess.run([d + "/w"], check=True)

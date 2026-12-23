@@ -9,14 +9,15 @@ DAC. A Windows PC and other DACs haven't been tested properly yet.
 
 ## The ETA system
 
-Lyte OS has its own small receiver and uses only [ETA](https://github.com/etaaudio/ETA)'s protocol files, from the version named
-in `build.sh` (now 0.5.0). None of ETA's sender goes on the card.
+Lyte OS has its own small receiver and links to [eta-protocol](https://github.com/etaaudio/eta-protocol) for the rest. When that
+changes, GitHub builds and starts every card with it, and only then moves Lyte OS along and publishes a new
+[beta](https://github.com/etaaudio/lyte-os/releases/tag/beta). None of ETA's sender goes on the card: a sender only plays to it in tests.
 
 | Step | Project | What you download |
 |---|---|---|
 | Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
 | Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
-| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
+| Network | [The ETA protocol](https://github.com/etaaudio/eta-protocol/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
 | Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
 | Receive, a whole system | [ODE](https://github.com/etaaudio/open-design-endpoint-gentoo) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
 | Receive, ETA only | **Lyte OS** (this one, experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |

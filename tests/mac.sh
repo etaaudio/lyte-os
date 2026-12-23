@@ -1,15 +1,15 @@
 #!/bin/bash
 # ETA's real Mac sender finds, pairs with and plays to Lyte OS's receiver rules over UDP, all on this Mac.
-# Two copies share its address, as ETA and BAE do. mac.sh <ETA source folder>. SPDX-License-Identifier: MIT
+# Two copies share its address, as ETA and BAE do. mac.sh <eta-sender's files>. SPDX-License-Identifier: MIT
 set -euo pipefail
 cd "$(dirname "$0")/.."
-E=$1 O=build/mac
+E=$1 O=build/mac P=$PWD/eta-protocol/common
 rm -rf $O; mkdir -p $O
-cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -I"$E/common" tests/mac_rx.c rx/eta.c eta/*.c "$E/common/eta_testsignal.c" -o $O/rx
+cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -I"$P" tests/mac_rx.c rx/eta.c "$P"/eta_{proto,timeline,testsignal}.c -o $O/rx
 # its list of interfaces and its raw filter are left out: it only sees the loopback one, whose raw side is a stand-in
-cc -std=c11 -g -O2 -I"$E/common" -I"$E/mac/Shared" -I"$E/mac/Daemon" -Diface_scan=real_iface_scan -Dbpf_set_peer=real_set_peer -c "$E/mac/Daemon/transport_bpf.c" -o $O/bpf.o
+cc -std=c11 -g -O2 -I"$P" -I"$E/mac/Shared" -I"$E/mac/Daemon" -Diface_scan=real_iface_scan -Dbpf_set_peer=real_set_peer -c "$E/mac/Daemon/transport_bpf.c" -o $O/bpf.o
 D=$(ls "$E"/mac/Daemon/*.c | grep -v 'etad_main\|status_sock\|transport_bpf' | sed 's|.*/||')
-(cd "$E/mac/Daemon" && cc -std=c11 -g -O2 -I../../common -I../Shared -I. $D ../../common/eta_{proto,timeline,clock,format,histo,conf,testsignal,decode,flac}.c \
+(cd "$E/mac/Daemon" && cc -std=c11 -g -O2 -I"$P" -I../Shared -I. $D "$P"/eta_{proto,timeline,clock,format,histo,conf,testsignal,decode,flac}.c \
     "$OLDPWD/tests/mac_tx.c" "$OLDPWD/$O/bpf.o" -framework CoreFoundation -framework SystemConfiguration -framework AudioToolbox -o "$OLDPWD/$O/tx")
 once() {
     rm -rf $O/a $O/b; mkdir $O/a $O/b
