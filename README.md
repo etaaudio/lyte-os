@@ -1,0 +1,85 @@
+# Lyte OS
+
+A small operating system for the Raspberry Pi 4 with one job: take ETA audio from the network cable and play
+it bit-perfect on a USB DAC. It is a cut-down Linux kernel and two small programs, runs from memory, and never
+writes to its SD card.
+
+**Status (2026-12-23):** early and experimental. It plays 44.1 kHz music from a Mac with ETA on a real Pi 4 with one USB
+DAC. A Windows PC and other DACs haven't been tested properly yet.
+
+## The cards
+
+| Card | For | Interrupts a second while playing, measured on the Pi |
+|---|---|---|
+| `lyte-os-card.img` | Normal: 20 ms buffer, one core that rests | about 223 |
+| `lyte-os-fast-card.img` | **Experimental.** Buffers down to 0.5 ms, a second core that never rests | about 250 |
+| `lyte-os-notick-card.img` | **Experimental.** The fast card with Linux's 100-a-second clock tick off | about 156 |
+| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | not run on a Pi yet |
+
+At 2 ms and less the music still has gaps. The fast cards start at 1 ms: choose more in `eta-tui` (`b`).
+Nobody expects them to sound different: the point is control, few interrupts, and a device that does one job.
+
+## Get it
+
+GitHub builds every card: open **Actions**, pick the newest **Build cards** run, and download one under **Artifacts** (you
+need to be signed in to GitHub; they are kept for 30 days). It checks that each card starts in an emulator. The emulator
+has no USB, so sound is only tested on a real Pi.
+
+Or build it on an Apple Silicon Mac (M1 or newer) with [Homebrew](https://brew.sh):
+
+```sh
+bash setup-mac.sh     # once: installs the tools
+./build.sh            # makes build/lyte-os-card.img
+./build.sh notick     # or fast, clang: build/lyte-os-notick-card.img and so on
+./build.sh play       # ETA's own sender plays to it, with a pretend DAC that checks every sample
+./build.sh emulate    # starts the normal card in the emulator and checks it
+```
+
+## Put it on a card
+
+1. Use a **spare** SD card. Everything on it is erased.
+2. In Raspberry Pi Imager, choose **Use custom** as the operating system, pick the card's `.img` file, and write
+   it to the card. If it offers extra settings, skip them. (`build/sdcard/lyte.img` is only the kernel: not that one.)
+3. Plug the DAC into the Pi, put the card in, and turn it on.
+
+| Green light | Meaning |
+|---|---|
+| Steady | It works, and the DAC is taking sound |
+| Fast blinking | Still starting, a check failed, or no working DAC |
+| Off, or slow repeating flashes | It didn't start |
+
+The red light may go out once it runs. That is normal.
+
+**Interrupts, memory, running programs and start-up time:** press `o` in `eta-tui`, on the Mac or the PC. They are listed
+beside the DAC's name, from the Pi itself, and measured every 10 seconds, also while music plays. Close the list with
+Esc and open it again for newer figures. The start-up time counts from when Linux starts; the Pi's own few seconds
+before that aren't in it.
+
+## Play music from the PC
+
+1. Cable the PC straight to the Pi.
+2. In `eta-tui` on the PC, press `u` then `y` to forget the old receiver. Lyte-OS then shows up within a few seconds.
+3. Play music to the ETA device.
+
+If it isn't found, ETA on the PC is probably using another network adapter (Wi-Fi, for example). Up to 8
+senders can stay paired until the cable is pulled or the power goes off; the newest music takes over.
+
+## Settings
+
+Put the card in the PC or Mac and open the drive `LYTE-OS`. You can change the name and the buffer (10 to 500 ms on the normal card) in
+`lyte.txt`. Keep it on one line and leave the rest as it is.
+
+## What is here
+
+| File | What it is |
+|---|---|
+| `docs/designs/lyte-os.md` | The design: what we build, in what order, what could go wrong |
+| `docs/designs/fast-mode.md`, `docs/interrupts.md`, `docs/ppm.md` | Small buffers, and what was measured |
+| `build.sh`, `setup-mac.sh` | Build it; get the Mac ready |
+| `kernel/`, `init/`, `rx/`, `boot/` | Kernel settings, the starter, the receiver, the Pi's start-up settings |
+| `eta/`, `docs/receiver-rules.md` | ETA's shared files; which of its rules Lyte OS follows |
+| `usbtest/` | The fast cards' kernel patches, and a card that measures how late the Pi can hand over sound |
+
+## Licence
+
+MIT, see `LICENSE`. The Linux kernel and its patches here are GPL-2.0; `NOTICE` lists everything else that goes on a card.

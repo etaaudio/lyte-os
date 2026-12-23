@@ -1,0 +1,58 @@
+diff --git a/drivers/usb/host/xhci-ring.c b/drivers/usb/host/xhci-ring.c
+index 889eb558b..525bbdb8b 100644
+--- a/drivers/usb/host/xhci-ring.c
++++ b/drivers/usb/host/xhci-ring.c
+@@ -2890,6 +2890,7 @@ static int handle_tx_event(struct xhci_hcd *xhci,
+ 		 * Underrun Event for OUT Isoch endpoint.
+ 		 */
+ 		xhci_dbg(xhci, "Underrun event on slot %u ep %u\n", slot_id, ep_index);
++		WRITE_ONCE(lyte_ran_dry, lyte_ran_dry + 1);
+ 		ring_xrun_event = true;
+ 		break;
+ 	case COMP_RING_OVERRUN:
+diff --git a/drivers/usb/host/xhci.c b/drivers/usb/host/xhci.c
+index 4048624d1..224db1f65 100644
+--- a/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.c
+@@ -45,6 +45,21 @@ static int sandbag_lpm = 1;
+ module_param(sandbag_lpm, int, S_IRUGO | S_IWUSR);
+ MODULE_PARM_DESC(sandbag_lpm, "Use relaxed U1/U2 port LPM timeouts");
+ 
++/* Lyte OS's USB test: the microframe playing now, how often sound ran out, how far ahead the chip wants it */
++unsigned int lyte_ran_dry;
++static struct xhci_hcd *lyte_xhci;
++static int lyte_get(char *b, const struct kernel_param *kp)
++{
++	struct xhci_hcd *x = READ_ONCE(lyte_xhci);
++
++	if (!x)
++		return -ENODEV;
++	return sysfs_emit(b, "%u %u %u\n", readl(&x->run_regs->microframe_index) & 0x3fff,
++			  READ_ONCE(lyte_ran_dry), HCS_IST(x->hcs_params2));
++}
++static const struct kernel_param_ops lyte_ops = { .get = lyte_get };
++module_param_cb(lyte, &lyte_ops, NULL, 0444);
++
+ void xhci_portsc_writel(struct xhci_port *port, u32 val)
+ {
+ 	trace_xhci_portsc_writel(port, val);
+@@ -5698,6 +5713,7 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 
+ 	xhci_info(xhci, "hcc params 0x%08x hci version 0x%x quirks 0x%016llx\n",
+ 		  xhci->hcc_params, xhci->hci_version, xhci->quirks);
++	WRITE_ONCE(lyte_xhci, xhci);
+ 
+ 	return 0;
+ }
+diff --git a/drivers/usb/host/xhci.h b/drivers/usb/host/xhci.h
+index a629a528d..bc1ef0390 100644
+--- a/drivers/usb/host/xhci.h
++++ b/drivers/usb/host/xhci.h
+@@ -1868,6 +1868,7 @@ int xhci_halt(struct xhci_hcd *xhci);
+ int xhci_start(struct xhci_hcd *xhci);
+ int xhci_reset(struct xhci_hcd *xhci, u64 timeout_us);
+ int xhci_run(struct usb_hcd *hcd);
++extern unsigned int lyte_ran_dry;
+ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks);
+ void xhci_shutdown(struct usb_hcd *hcd);
+ void xhci_stop(struct usb_hcd *hcd);

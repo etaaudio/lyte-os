@@ -1,0 +1,341 @@
+/* Lyte OS starter: the first program (PID 1). Checks the hardware, brings the network port up, keeps the
+ * receiver running, gives it the DAC's USB file, feeds the watchdog. Keeps full rights and never touches
+ * network data. SPDX-License-Identifier: MIT */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <glob.h>
+#include <linux/watchdog.h>
+#include <net/if.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 10 };
+
+static double now_s(void)   /* since power-on, as far as Linux knows */
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+}
+
+static void nap_ms(long ms)
+{
+    struct timespec t = { ms / 1000, ms % 1000 * 1000000 };
+    nanosleep(&t, NULL);
+}
+
+__attribute__((format(printf, 1, 2))) static void say(const char *f, ...)
+{
+    va_list a;
+    va_start(a, f);
+    printf("lyte: [%.2f] ", now_s());
+    vprintf(f, a);
+    putchar('\n');
+    fflush(stdout);
+    va_end(a);
+}
+
+static bool slurp(const char *path, char *b, size_t cap)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n, got = 0;
+    if (fd < 0) return false;
+    while ((size_t)got < cap - 1 && (n = read(fd, b + got, cap - 1 - (size_t)got)) > 0) got += n;
+    close(fd);
+    b[got] = 0;
+    return got > 0;
+}
+
+static const char *led;   /* the green light, once found */
+
+static void light(bool on)
+{
+    int fd = led ? open(led, O_WRONLY | O_CLOEXEC) : -1;
+    if (fd < 0) return;
+    if (write(fd, on ? "1" : "0", 1) != 1) led = NULL;
+    close(fd);
+}
+
+static bool wait_for(const char *path)
+{
+    double end = now_s() + FIND_S;
+    while (access(path, F_OK)) {
+        if (now_s() > end) return false;
+        nap_ms(20);
+    }
+    return true;
+}
+
+static bool put(const char *path, const char *v)
+{
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    bool ok = fd >= 0 && write(fd, v, strlen(v)) == (ssize_t)strlen(v);
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
+/* The receiver empties the network chip every 10 ms, so its interrupts may wait up to 50 ms. */
+static bool network_up(void)
+{
+    if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "50000000")) return false;
+    struct ifreq r = { .ifr_name = "eth0" };
+    int s = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return false;
+    bool ok = !ioctl(s, SIOCGIFFLAGS, &r);
+    r.ifr_flags = (short)(r.ifr_flags | IFF_UP);
+    ok = ok && !ioctl(s, SIOCSIFFLAGS, &r);
+    close(s);
+    return ok;
+}
+
+/* A DAC plugged in later gets a new file that belongs to us: hand it over. */
+static void give_usb(void)
+{
+    glob_t g;
+    if (!glob("/dev/bus/usb/*/*", 0, NULL, &g))
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            struct stat st;
+            if (!stat(g.gl_pathv[i], &st) && st.st_uid != RX_USER && chown(g.gl_pathv[i], RX_USER, RX_USER))
+                say("could not hand over %s: %s", g.gl_pathv[i], strerror(errno));
+        }
+    globfree(&g);
+}
+
+/* Interrupts by source, all cores together. */
+enum { SOURCES = 48 };
+typedef struct { char name[16]; unsigned long long n; } source;
+
+/* Adds up the kernel's list, b (it is cut up). "Err" lines count faults, not interrupts. */
+static void sources(char *b, source s[SOURCES])
+{
+    int cores = 0;
+    memset(s, 0, SOURCES * sizeof *s);
+    char *save, *line = strtok_r(b, "\n", &save);
+    for (char *p = line; p && (p = strstr(p, "CPU")); p += 3) cores++;
+    while ((line = strtok_r(NULL, "\n", &save))) {
+        char *p = strchr(line, ':'), *e, name[16];
+        if (!p || strstr(line, "Err:")) continue;
+        *p++ = 0;
+        unsigned long long n = 0;
+        for (int i = 0; i < cores; i++, p = e) {
+            unsigned long long v = strtoull(p, &e, 10);
+            if (e == p) break;
+            n += v;
+        }
+        line += strspn(line, " ");
+        char *w = strrchr(p, ' ');   /* a device's name comes last; the cores' own signals go by their label */
+        snprintf(name, sizeof name, "%s", *line >= '0' && *line <= '9' && w && w[1] ? w + 1 : line);
+        for (source *f = s; f < s + SOURCES; f++)
+            if (!f->name[0] || !strcmp(f->name, name)) { strcpy(f->name, name); f->n += n; break; }
+    }
+}
+
+/* Since the last call: the total a second, and the three busiest as "arch_timer:110,xhci_hcd:100". */
+static double interrupts(double seconds, char *top, size_t cap)
+{
+    static char b[32768];
+    static source was[SOURCES], now[SOURCES];
+    double sum = 0, each[SOURCES] = { 0 };
+    top[0] = 0;
+    memcpy(was, now, sizeof was);
+    if (!slurp("/proc/interrupts", b, sizeof b)) return 0;
+    sources(b, now);
+    for (int i = 0; i < SOURCES && now[i].name[0]; i++) {
+        unsigned long long old = 0;
+        for (int j = 0; j < SOURCES; j++) if (!strcmp(was[j].name, now[i].name)) old = was[j].n;
+        sum += each[i] = (double)(now[i].n - old) / seconds;
+    }
+    for (int k = 0; k < 3; k++) {
+        int m = 0;
+        for (int i = 1; i < SOURCES; i++) if (each[i] > each[m]) m = i;
+        size_t n = strlen(top);
+        if (each[m] >= .5) snprintf(top + n, cap - n, "%s%s:%.0f", n ? "," : "", now[m].name, each[m]);
+        each[m] = 0;
+    }
+    static unsigned long long rests, stops;   /* how often the processor rested, and how often Linux's clock then stopped too */
+    unsigned long long r0 = rests, s0 = stops;
+    static char tl[32768];
+    char *p;
+    if (slurp("/proc/timer_list", tl, sizeof tl) && (p = strstr(tl, ".idle_calls")) && (p = strchr(p, ':'))) {
+        rests = strtoull(p + 1, NULL, 10);
+        if ((p = strstr(p, ".idle_sleeps")) && (p = strchr(p, ':'))) stops = strtoull(p + 1, NULL, 10);
+        size_t n = strlen(top);
+        snprintf(top + n, cap - n, "%srests:%.0f,stops:%.0f", n ? "," : "", (double)(rests - r0) / seconds, (double)(stops - s0) / seconds);
+    }
+    return sum;
+}
+
+static int programs(void)   /* running programs, the kernel's own threads left out */
+{
+    glob_t g;
+    int n = 0;
+    char b[8];
+    if (!glob("/proc/[0-9]*/cmdline", 0, NULL, &g))
+        for (size_t i = 0; i < g.gl_pathc; i++) n += slurp(g.gl_pathv[i], b, sizeof b);
+    globfree(&g);
+    return n;
+}
+
+static long kb(const char *path, const char *key)   /* a "Key:  123 kB" line; 0: not there */
+{
+    char b[4096], *p;
+    return slurp(path, b, sizeof b) && (p = strstr(b, key)) ? strtol(p + strlen(key), NULL, 10) : 0;
+}
+
+static int numbers[2] = { -1, -1 };   /* a pipe: the owner's figures, for the receiver to pass on to the senders */
+
+/* The figures of the last few seconds. Shown in eta-tui beside the DAC's name, so at most 64 letters a line and no spaces in it. */
+static void report(double seconds, double ready, pid_t rx, bool log)
+{
+    char t[160], p[32], top[65];
+    double each = interrupts(seconds, top, sizeof top);
+    long all = kb("/proc/meminfo", "MemTotal:");
+    double used = (double)(all - kb("/proc/meminfo", "MemAvailable:")) / 1024;
+    int n = programs(), k = snprintf(t, sizeof t, "interrupts/s:%.0f,memory:%.1fMB,programs:%d", each, used, n);
+    if (ready > 0) k += snprintf(t + k, sizeof t - (size_t)k, ",started-in:%.1fs", ready);
+    snprintf(t + k, sizeof t - (size_t)k, " %s", top);   /* a second line */
+    if (write(numbers[1], t, strlen(t)) < 0 && errno != EAGAIN) say("could not pass the figures on");   /* full: the receiver is busy */
+    if (!log) return;
+    snprintf(p, sizeof p, "/proc/%d/status", rx);
+    say("interrupts: %.0f a second (%s)", each, top);
+    say("memory: %.1f MB used of %.0f MB; starter %ld kB, receiver %ld kB", used, (double)all / 1024, kb("/proc/self/status", "VmRSS:"), kb(p, "VmRSS:"));
+}
+
+static bool give(int fd, int as)   /* dup2 onto itself would leave close-on-exec set */
+{
+    return fd == as ? !fcntl(fd, F_SETFD, 0) : dup2(fd, as) >= 0;
+}
+
+static pid_t start_receiver(int *alive)
+{
+    int p[2];
+    if (pipe2(p, O_CLOEXEC | O_NONBLOCK)) return -1;
+    pid_t pid = fork();
+    if (!pid) {
+        if (!give(numbers[0], RX_NUMBERS_FD) || !give(p[1], RX_ALIVE_FD)) _exit(126);
+        execl("/receiver", "receiver", (char *)NULL);
+        _exit(127);
+    }
+    close(p[1]);
+    if (pid < 0) { close(p[0]); return -1; }
+    *alive = p[0];
+    return pid;
+}
+
+int main(void)
+{
+    if (getpid() != 1) { fprintf(stderr, "starter: only runs as the first program\n"); return 2; }
+    bool ok = !mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+    ok &= !mount("sys", "/sys", "sysfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+    ok &= !mount("dev", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL);
+    say("Lyte OS starting");
+    if (!ok) say("FAIL system folders");
+
+    int dog = open("/dev/watchdog", O_WRONLY | O_CLOEXEC), limit = WATCHDOG_S;
+    if (dog < 0 || ioctl(dog, WDIOC_SETTIMEOUT, &limit)) { say("FAIL watchdog"); ok = false; }
+    else say("ok watchdog, %d s", limit);
+
+    static const char *const leds[] = { "/sys/class/leds/ACT/brightness", "/sys/class/leds/led0/brightness" };
+    for (int tries = 0; tries < 50 && !led; tries++) {   /* it hangs off a chip that may come up a little later */
+        for (size_t i = 0; i < 2 && !led; i++) if (!access(leds[i], W_OK)) led = leds[i];
+        if (!led) nap_ms(20);
+    }
+    say(led ? "ok green light" : "FAIL green light");
+    light(false);
+
+    char b[64] = "";
+    slurp("/sys/devices/system/cpu/online", b, sizeof b);
+    b[strcspn(b, "\n")] = 0;
+    char line[4096] = "";
+    slurp("/proc/cmdline", line, sizeof line);
+    if (strstr(line, "lyte.test=usb") || strstr(line, "lyte.fast=1")) {   /* fast mode and the USB test card: a second core for sound alone */
+        if (strcmp(b, "0-1")) { say("FAIL two cores: cores %s are on", b); ok = false; }
+        else say("ok two cores");
+    } else if (strcmp(b, "0")) { say("FAIL one core: cores %s are on; is maxcpus=1 in lyte.txt?", b); ok = false; }
+    else say("ok one core");
+
+    if (wait_for("/sys/class/net/eth0") && network_up()) say("ok network port");
+    else { say("FAIL network port"); ok = false; }
+    if (wait_for("/sys/bus/usb/devices/usb1")) say("ok USB chip");
+    else { say("FAIL USB chip"); ok = false; }
+    give_usb();
+
+    if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
+    pid_t rx = -1;
+    int alive = -1;
+    bool seen = false, good = false, on = false;   /* good: the receiver has the DAC playing */
+    double heard = 0, retry = 0, fed = -1, count_from = 0, ready = 0;   /* ready: when the DAC first played */
+    bool log = true;
+    int chip = 0;   /* chip: seconds since the USB chip's own hub went away; 0: it never was there, or is */
+    bool hub = false;
+    for (;;) {
+        double t = now_s();
+        if (!good) give_usb();   /* the DAC may have just come up: don't keep it waiting */
+        if (t - fed >= 0.9) {   /* once a second, also while the light blinks faster */
+            fed = t;
+            if (dog >= 0 && write(dog, "", 1) != 1) say("could not feed the watchdog");
+            give_usb();
+            if (!access("/sys/bus/usb/devices/1-1", F_OK)) { hub = true; chip = 0; }
+            else if (hub && ++chip == USB_GONE_S) {   /* nothing on USB can come back until the Pi starts again */
+                say("USB chip stopped: starting again");
+                reboot(RB_AUTOBOOT);
+            }
+            int st;
+            for (pid_t p; (p = waitpid(-1, &st, WNOHANG)) > 0;)
+                if (p == rx) {
+                    if (WIFSIGNALED(st)) say("receiver stopped: signal %d", WTERMSIG(st));
+                    else say("receiver stopped: exit %d", WEXITSTATUS(st));
+                    close(alive);
+                    rx = -1;
+                    good = false;
+                    retry = t + 0.9;
+                }
+            if (rx < 0 && t >= retry) {
+                if ((rx = start_receiver(&alive)) < 0) { say("could not start the receiver"); retry = t + 0.9; }
+                else say("receiver started");
+                heard = t;
+            } else if (rx > 0) {
+                char beat[64];
+                ssize_t n = read(alive, beat, sizeof beat);
+                if (n > 0) {
+                    bool g = beat[n - 1] == 'd';
+                    heard = t;
+                    if (!seen || g != good) {
+                        say("%s, programs running: %d", !ok ? "NOT READY, see FAIL above" : g ? "READY" : "NOT READY, no working DAC", programs());
+                        interrupts(1, (char[8]){ 0 }, 8);   /* count from here */
+                        count_from = t;
+                        log = true;
+                        if (ok && g && !ready) ready = t;
+                    }
+                    seen = true;
+                    good = g;
+                    if (ok && good) light(true);
+                } else if (t - heard > HANG_S) {
+                    say("receiver hangs: stopping it");
+                    kill(rx, SIGKILL);
+                    heard = t;
+                }
+            }
+            if (count_from > 0 && t - count_from >= COUNT_S) {
+                report(t - count_from, ready, rx, log);
+                log = false;   /* to serial once, or its own interrupts would count */
+                count_from = t;
+            }
+        }
+        if (!(ok && good)) light(on = !on);
+        nap_ms(ok && good ? 1000 : 125);
+    }
+}

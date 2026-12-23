@@ -1,0 +1,7 @@
+arm_64bit=1
+kernel=lyte.img
+cmdline=lyte.txt
+enable_uart=1
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+disable_splash=1

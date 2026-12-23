@@ -1,0 +1,80 @@
+# Interrupts on the Pi: readings for our testing
+
+Not shown in any app (the owner's decision, 2026-12-23). Limit: under 200 a second in normal mode.
+
+## Measured on the real Pi
+
+2026-12-23, Pi 4, Eitr 2, over the cable from the Mac, one sender. `eta rx output`, each reading an average over 10 seconds.
+
+| Buffer | Send cycle | State | Total | arch_timer | xhci_hcd | eth0 | rests / stops |
+|---|---|---|---|---|---|---|---|
+| 10 ms | 0.25 ms | nothing playing | 323 | 201 | 100 | 22 | 93 / 91 |
+| 10 ms | 0.25 ms | playing 192 kHz | 322-323 | 201 | 99-100 | 22 | 81-92 / 80-90 |
+| 10 ms | 0.5 ms | playing 44.1 kHz | 322 | 201 | 99 | 22 | 93 / 91 |
+| 20 ms | 0.25 ms | playing | **223** | 101 | 100 | 23 | 93 / 91 |
+| 2 ms, fast card | 0.125 ms | playing 44.1 kHz | 246-255 | 111-119 | 100 | 31-33 | 122-128 / 114-126 |
+
+Left out: one reading of 266 taken while the buffer was probably being changed. Memory 89.2 to 89.4 MB, 2 programs, start-up 3.6 s.
+
+### All 40 combinations
+
+2026-12-23, 09:10 to 09:26, `tests/measure.py`, 22 s each, playing; 44.1 kHz, except 192 kHz at 14 ms with 1 to 4 ms sends and 16 ms
+with 0.25. Total interrupts a second:
+
+| Buffer | 0.25 ms sends | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|
+| 10 ms | 323 | 323 | 323 | 323 | 347 |
+| 12 ms | 323 | 323 | 321 | 322 | 337 |
+| 13 ms | 319 | 323 | 323 | 284 | 297 |
+| 14 ms | 223 | 223 | 243 | 272 | 293 |
+| 16 ms | 223 | 225 | 223 | 223 | 223 |
+| 20 ms | 223 | 223 | 223 | 223 | 223 |
+| 30 ms | 223 | 223 | 223 | 223 | 223 |
+| 50 ms | 223 | 223 | 223 | 223 | 224 |
+
+- **16 ms and more: always about 223** (one 225, one 224), whatever the send cycle. More buffer saves nothing further.
+- 10 to 13 ms: about 320, up to 347 with 4 ms sends. No gaps in any of the 40.
+- 14 ms is the edge: 223 with 0.25 and 0.5 ms sends, 243 to 293 with longer ones. The worked-out table below says 0 extra up to 2 ms
+  sends, so it is too kind there. The rate also changed to 192 kHz in those three rows, so which of the two did it isn't known.
+- Only the timer moves. The USB chip (99-100) and the network port (22-23) stay the same in every row.
+- One 10 s reading each: a difference of a few between two rows means nothing.
+
+**Older readings** (2026-12-22, 20 ms, no sources): 206 with nothing playing, 213 playing, 224 with the Mac on Wi-Fi. Why these
+are lower than 223 isn't known.
+
+**What counting costs:** read from the code, not measured: under 1 a second. The Pi counts every 10 seconds at a wake-up it
+makes anyway, then sends each sender one message. `eta rx output` asks only the Mac.
+
+## Worked out: extra timer wake-ups
+
+`python3 tests/wakes.py` runs the receiver's own code in pretend time. With 0.25 ms sends, while playing:
+
+| Buffer | Extra a second | Total, if the rest stays at 223 |
+|---|---|---|
+| 10 to 12 ms | 100 | 323 |
+| 13 ms | 0 to 100, 35 on average | 223 to 323 |
+| 14 ms and more | 0 | 223 |
+
+- It agrees with the two measured sizes: 100 more at 10 ms than at 20.
+- Cause: under about 14 ms the sound would run out before the DAC's next 10 ms wake-up, so the receiver sets a timer in between.
+  With nothing playing it keeps 2 ms less than the buffer, so there it takes about 16 ms (from the code, not run).
+- Send cycles of 0.5 to 2 ms change it only at 12 and 13 ms; 4 ms sends need 16 ms of buffer. Measured above: 14 ms is less clear-cut than this.
+
+**Don't use interrupts per send.** The total hardly changes with the send cycle, so more sends only make each one look cheaper.
+
+## Still open
+
+About 100 timer interrupts a second at 20 ms, one for each DAC wake-up. `stops` is close to `rests`, so Linux's clock does stop
+when the Pi rests. The cause isn't known.
+
+## Guess: the lowest possible (2026-12-23, not measured)
+
+- **With ETA's settings only:** 223, normal card, 16 ms or more. The send cycle doesn't change it. Fast card: about 250 at every size.
+- **Fast card's timer (111-119):** probably Linux's 100-a-second tick on the core that never sleeps (`CONFIG_HZ_100`, `NO_HZ_IDLE`).
+  If so, `NO_HZ_FULL` on that core could bring the total to about 150.
+  **Emulator, 2026-12-23** (`tests/tick.c`, one core kept busy, no USB chip): today's card 99 on the busy core and 0 on the other;
+  `NO_HZ_FULL` alone 0 and 99, so it only moved; with `usbtest/notick/0001-tick-let-both-cores-stop.patch` 0 and 4.
+  `./build.sh notick` makes that card. Not yet run on the Pi.
+- **Fast card at 500 ms, 4 ms sends, on the Pi:** 242-249 (timer 110-113, USB 100, Ethernet 30-33), no gaps in a minute. Same as at 2 ms.
+- **Normal card:** USB reports every 20 ms instead of 10 would make 50 USB interrupts. If the unexplained timer interrupts follow the
+  DAC wake-ups, they halve too: about 125 in total. It needs a buffer of about 26 to 30 ms, over the 20 ms goal.

@@ -1,0 +1,65 @@
+/* rx/usb.c in fast mode against test_usb.c's pretend DAC: knows what is playing, and recovers after running dry. SPDX-License-Identifier: MIT */
+#define PRETEND_ONLY
+#include "test_usb.c"
+static uint64_t from;
+static bool says = true;
+static ssize_t f_pread(int fd, char *b, size_t n, off_t o)
+{
+    assert(fd == 78 && !o);
+    run_to(T + 5000);
+    return snprintf(b, n, "%u %llu 1\n", (unsigned)((double)(T - from) / (125000 * (1 - usb_ppm * 1e-6))) & 0x3fff, says ? underruns : 0);
+}
+static int f_open2(const char *path, int flags) { return strstr(path, "/parameters/lyte") ? 78 : f_open(path, flags); }
+#undef open
+#define open f_open2
+#define pread f_pread
+#include "../rx/usb.c"
+
+/* Keeps `keep` ns queued. Returns the worst error in what it thinks is queued: over what there is, and under. */
+static double over, under;
+static void run(double secs, int64_t keep)
+{
+    uint64_t end = T + (uint64_t)(secs * 1e9);
+    uint32_t n;
+    over = under = 0;
+    while (T < end) {
+        assert(usb_collect());
+        while (usb_left_ns() < keep && usb_piece(&n) && usb_send()) {}
+        double e = ((double)usb_left_ns() - (double)(busy_until > T ? busy_until - T : 0)) / 1e6;
+        if (e > over) over = e;
+        if (-e > under) under = -e;
+    }
+}
+
+int main(void)
+{
+    pieces = 1;
+    need_ns = 100000;
+    for (int i = 0; i < 6; i++) {
+        memcpy(desc, good, desc_n = sizeof good);
+        says = i % 2;
+        usb_ppm = i < 2 ? 0 : i < 4 ? 160 : -160;
+        dac_ppm = 80;
+        T = 1000 * MS; from = T - 77000;
+        busy_until = fb_until = last_irq = reported = 0; nq = alt_set = 0; underruns = 0; rate_now = 48000;
+        start_ns = (uint64_t)(i + 1) * MS / 4;
+        assert(usb_fast() && usb_open() && usb_start(4, 44100) && usb_settle() && F.sure);
+        run(5, 500000);
+        printf("USB %+.0f ppm: thinks at most %.2f ms too much, %.2f too little, dry %u\n", usb_ppm, over, under, u.n.dry);
+        assert(over < .06 && under < .27 && !u.n.dry && !underruns);
+        uint64_t f = u.n.frames;
+        run(5, 750000);
+        assert((double)(u.n.frames - f) > 5 * 44100 * .995 && (double)(u.n.frames - f) < 5 * 44100 * 1.005);
+        run_to(T + 3 * MS);   /* held up for longer than what is queued */
+        run(1, 750000);
+        assert(underruns == 1 && u.n.dry == 1 && over < .06);   /* noticed once; never thinks there is more than there is */
+        run(3, 750000);
+        assert(over < .06 && under < .27 && u.n.dry == 1);
+        assert(usb_start(2, 48000) && usb_settle());   /* another format */
+        run(2, 500000);
+        assert(over < .06 && under < .27 && !u.n.dry && !u.n.bad);
+        usb_close();
+    }
+    puts("ok USB output in fast mode");
+    return 0;
+}
