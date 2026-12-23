@@ -5,9 +5,6 @@
 #   ./build.sh test      quick checks of the settings and the ETA rules, on the Mac (the USB check runs in every build)
 #   ./build.sh play      ETA's own sender plays to the receiver, in the Linux copy
 #   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac 
-#   ./build.sh fast      build/lyte-os-fast-card.img: small buffers, 1 ms at first, on a second core that never sleeps
-#   ./build.sh notick    build/lyte-os-notick-card.img: the fast card, with Linux's 100-a-second tick off on both cores
-#   ./build.sh clang     build/lyte-os-clang-card.img: the notick card, its kernel built by Clang with full LTO
 #   ./build.sh usbtest   build/lyte-os-usbtest-card.img: how late the Pi can hand over sound (docs/designs/fast-mode.md, step 2)
 #   ./build.sh emulate   start the result in the emulator and check it
 set -euo pipefail
@@ -73,6 +70,10 @@ c=eta-protocol/common
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -DRX_IF='"eth9"' -I$c \
     rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_rx
 sudo bash tests/play.sh ~/out/play_rx ~/out/eta-send
+# the way the card works: fast mode. Without the sanitizers, which would hold it up
+gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -DRX_IF='"eth8"' -DRX_CMDLINE='"/tmp/lyte-fast.txt"' -I$c \
+    rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_fast
+sudo bash tests/play_fast.sh ~/out/play_fast ~/out/eta-send
 EOF
 }
 
@@ -98,11 +99,9 @@ LINUX=$LINUX
 V=$V
 EOF
     cat <<'EOF'
-pkgs="build-essential bison flex bc git libssl-dev musl-tools linux-libc-dev python3 patch fdisk dosfstools mtools"
+pkgs="build-essential bison flex bc git libssl-dev musl-tools linux-libc-dev python3 patch fdisk dosfstools mtools clang lld llvm"
 echo "== Programs"
-OUT=~/out$V SRC=~/linux${V:+-usbtest} make="make -s" tickless=""   # V: "", "-usbtest", "-fast", "-notick" or "-clang"; the middle three share a kernel folder
-[ "$V" != -clang ] || { SRC=~/linux-clang make="make -s LLVM=1"; pkgs="$pkgs clang lld llvm"; }
-case "$V" in -notick|-clang) tickless=1 ;; esac
+OUT=~/out$V SRC=~/linux-clang make="make -s LLVM=1"   # V: "" or "-usbtest"
 if ! dpkg -s $pkgs >/dev/null 2>&1; then
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
@@ -130,15 +129,12 @@ if [ "$(git -C ~/linux rev-parse HEAD 2>/dev/null)" != $LINUX ]; then
     [ -s ~/lyte/linux.tar ] && tar xf ~/lyte/linux.tar || git fetch -q --depth 1 https://github.com/raspberrypi/linux $LINUX
     git checkout -q -f $LINUX
 fi
-[ -z "$V" ] || [ -d $SRC ] || git -C ~/linux worktree add -q --detach $SRC $LINUX
+[ -d $SRC ] || git -C ~/linux worktree add -q --detach $SRC $LINUX
 cd $SRC
 [ "$(git rev-parse HEAD)" = $LINUX ] || git checkout -q -f $LINUX
-git checkout -q -f . && for p in ~/lyte/kernel/*.patch ${V:+~/lyte/usbtest/*.patch} $([ -z "$tickless" ] || echo ~/lyte/usbtest/notick/*.patch); do patch -p1 --batch --forward <"$p"; done
+git checkout -q -f . && for p in ~/lyte/kernel/*.patch; do patch -p1 --batch --forward <"$p"; done
 grep -q 'imod_interval = 10000000;' drivers/usb/host/xhci-pci.c
 echo "== Kernel"
-[ -z "$tickless" ] || sed -i s/^CONFIG_NO_HZ_IDLE=y/CONFIG_NO_HZ_FULL=y/ ~/lyte/kernel/lyte.config
-[ -z "$V" ] || echo CONFIG_CPU_ISOLATION=y >>~/lyte/kernel/lyte.config
-[ "$V" != -clang ] || echo CONFIG_LTO_CLANG_FULL=y >>~/lyte/kernel/lyte.config
 cp ~/lyte/kernel/initramfs.list . && sed -i "s#^file /init starter#file /init $OUT/starter#; s#^file /receiver receiver#file /receiver $OUT/receiver#" initramfs.list
 $make KCONFIG_ALLCONFIG=$HOME/lyte/kernel/lyte.config allnoconfig
 bad=0
@@ -159,11 +155,9 @@ cp .config $OUT/kernel.config
 # The Pi's start-up software applies the overlays; the emulator has none, so join them here.
 o=arch/arm64/boot/dts/overlays
 scripts/dtc/fdtoverlay -i arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb -o $OUT/emulate.dtb $o/disable-bt.dtbo $o/disable-wifi.dtbo
-if [ -n "$V" ]; then   # for tick()
-    musl-gcc $flags ~/lyte/tests/tick.c -o $OUT/tick
-    echo "file /init $OUT/tick 755 0 0" >$OUT/tick.list
-    usr/gen_init_cpio $OUT/tick.list >$OUT/tick.cpio
-fi
+musl-gcc $flags ~/lyte/tests/tick.c -o $OUT/tick   # for tick()
+echo "file /init $OUT/tick 755 0 0" >$OUT/tick.list
+usr/gen_init_cpio $OUT/tick.list >$OUT/tick.cpio
 EOF
 }
 
@@ -184,15 +178,12 @@ build() {
     say "SD card files"
     local at=build${V:+/${V#-}} img=lyte-os$V-card.img line
     line=$(cat boot/lyte.txt)
-    [ -z "$V" ] || line="${line/maxcpus=1/maxcpus=2 isolcpus=1}"
-    [ "$V" != -usbtest ] || line="$line lyte.test=usb"
-    [ "$V" != -notick ] && [ "$V" != -clang ] || line="${line/isolcpus=1/isolcpus=1 nohz_full=1}"
-    [ "$V" != -fast ] && [ "$V" != -notick ] && [ "$V" != -clang ] || line="${line/lyte.buffer_ms=20/lyte.fast=1 lyte.buffer_ms=1}"
+    [ -z "$V" ] || line="$line lyte.test=usb"
     rm -rf $at/sdcard && mkdir -p $at/sdcard
     vm sh -c 'tar cf - -C ~/out'$V'/sdcard .' | tar xf - -C $at/sdcard
     vm sh -c 'cat ~/out'$V'/kernel.config' >$at/kernel.config
     vm sh -c 'cat ~/out'$V'/emulate.dtb' >$at/emulate.dtb
-    [ -z "$V" ] || vm sh -c 'cat ~/out'$V'/tick.cpio' >$at/tick.cpio
+    vm sh -c 'cat ~/out'$V'/tick.cpio' >$at/tick.cpio
     cp work/downloads/firmware/* boot/config.txt $at/sdcard/
     echo "$line" >$at/sdcard/lyte.txt
     # The same files as one card image: a 63 MB FAT32 partition, starting 1 MB in.
@@ -210,7 +201,7 @@ build() {
 emulate_one() {   # $1 = lyte.test value, $2 = seconds, $3... = texts that must appear
     local test="$1" log="build/emulate-$1.log" t="$2" pid miss=0 edit="" net="-nic none"; shift 2
     [ "$test" != normal ] || net="-nic socket,udp=127.0.0.1:47201,localaddr=127.0.0.1:47202"
-    [ "$test" != spoiled ] || edit='s/maxcpus=1//; s/buffer_ms=20/buffer_ms=5/' 
+    [ "$test" != spoiled ] || edit='s/maxcpus=2//; s/buffer_ms=20/buffer_ms=0.4/' 
     rm -f "$log"
     qemu-system-aarch64 -M raspi4b -kernel build/sdcard/lyte.img -dtb build/emulate.dtb \
         -append "$(sed "$edit" boot/lyte.txt) lyte.test=$test" \
@@ -225,53 +216,37 @@ emulate() {
     local a b c d h r=0
     # A sender on the emulated cable: message and field numbers come from ETA's own list.
     python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
-    emulate_one normal 30 'ok one core' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
-        'user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' & a=$!
+    emulate_one normal 30 'ok two cores' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
+        'fast mode, buffer 20 ms, user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' & a=$!
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
     emulate_one freeze 30 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
-    emulate_one spoiled 30 'FAIL one core: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
+    emulate_one spoiled 30 'FAIL two cores: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
     wait $h || r=1; wait $d || r=1; wait $a || r=1; wait $b || r=1; wait $c || r=1
     for t in stop freeze; do
         [ "$(grep -c 'receiver started' build/emulate-$t.log)" -ge 2 ] || { echo "not started again after: $t"; r=1; }
     done
     [ $r = 0 ] || die "the emulator test failed"
+    tick 10
 }
 
-# A two-core card without its USB chip: only that it starts, has its cores and answers.
-emulate_two() {   # $1 = its folder, $2... = texts that must appear
-    local at=build/$1 log=build/$1/emulate.log pid r=0 want; shift
-    rm -f "$log"
-    qemu-system-aarch64 -M raspi4b -kernel $at/sdcard/lyte.img -dtb $at/emulate.dtb \
-        -append "$(cat $at/sdcard/lyte.txt)" -nic none -display none -monitor none -serial "file:$log" & pid=$!
-    sleep $((30 * ${SLOW:-1})); kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
-    for want in 'ok two cores' 'ok network port' 'FAIL USB chip' 'receiver started' "$@"; do
-        grep -qE "$want" "$log" || { echo "MISSING in $log: $want"; r=1; }
-    done
-    [ $r = 0 ] || die "the card failed in the emulator"
-    echo "ok $log"
-}
-
-# The timer interrupts of both cores, one kept busy, with a card's own kernel and start line: 100 with the tick, about 0 without.
-tick() {   # $1 = its folder, $2 = the most allowed
-    local at=build/$1 log=build/$1/tick.log pid n
+# The timer interrupts of both cores, one kept busy, with the card's own kernel and start line: 100 with the tick, about 0 without.
+tick() {   # $1 = the most allowed
+    local at=build log=build/tick.log pid n
     rm -f "$log"
     qemu-system-aarch64 -M raspi4b -kernel $at/sdcard/lyte.img -dtb $at/emulate.dtb -initrd $at/tick.cpio \
         -append "$(cat $at/sdcard/lyte.txt)" -nic none -display none -monitor none -serial "file:$log" & pid=$!
     sleep $((30 * ${SLOW:-1})); kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
     n=$(sed -nE 's/^tick: ([0-9]+) timer.* core, ([0-9]+) on.*/\1 + \2/p' "$log")
-    [ -n "$n" ] && [ $((n)) -le "$2" ] || die "the tick, busy core + other: ${n:-no answer}, at most $2 wanted ($log)"
+    [ -n "$n" ] && [ $((n)) -le "$1" ] || die "the tick, busy core + other: ${n:-no answer}, at most $1 wanted ($log)"
     echo "ok $n timer interrupts a second, busy core + other"
 }
 
 case "${1:-}" in
 '') build ;;
-usbtest) V=-usbtest; build; emulate_two usbtest 'usbtest: USB test: no DAC' ;;
-fast) V=-fast; build; emulate_two fast 'fast mode, buffer 1 ms' 'no DAC: nothing on USB' ;;
-notick) V=-notick; build; emulate_two notick 'fast mode, buffer 1 ms' 'no DAC: nothing on USB'; tick notick 10 ;;
-clang) V=-clang; build; emulate_two clang 'fast mode, buffer 1 ms' 'no DAC: nothing on USB'; tick clang 10 ;;
+usbtest) V=-usbtest; build ;;
 test) run_tests ;;
 play) play ;;
 mac) get_sender; tests/mac.sh build/eta-sender ;;
 emulate) emulate ;;
-*) die "use: ./build.sh [test|play|mac|emulate|usbtest|fast|notick|clang]" ;;
+*) die "use: ./build.sh [test|play|mac|emulate|usbtest]" ;;
 esac

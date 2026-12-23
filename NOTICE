@@ -1,7 +1,7 @@
 Lyte OS contains, or is built from:
 
 - Linux kernel, GPL-2.0 with syscall note. https://github.com/raspberrypi/linux at
-  ffa063910ce57d4d61d31097eb8e5bf2439d336c, with the patches in kernel/ and usbtest/,
+  ffa063910ce57d4d61d31097eb8e5bf2439d336c, with the patches in kernel/,
   built by build.sh with the settings in kernel/. Those patches are
   GPL-2.0 too, not MIT. Anyone who gets a card or device
   with it must be able to get this source.

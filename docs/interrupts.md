@@ -98,8 +98,8 @@ when the Pi rests. The cause isn't known.
 - **Fast card's timer (111-119):** probably Linux's 100-a-second tick on the core that never sleeps (`CONFIG_HZ_100`, `NO_HZ_IDLE`).
   If so, `NO_HZ_FULL` on that core could bring the total to about 150.
   **Emulator, 2026-12-23** (`tests/tick.c`, one core kept busy, no USB chip): today's card 99 on the busy core and 0 on the other;
-  `NO_HZ_FULL` alone 0 and 99, so it only moved; with `usbtest/notick/0001-tick-let-both-cores-stop.patch` 0 and 4.
-  `./build.sh notick` makes that card.
+  `NO_HZ_FULL` alone 0 and 99, so it only moved; with `kernel/0003-tick-let-both-cores-stop.patch` 0 and 4.
+  Every card has it since 2026-12-23.
   **On the Pi, 2026-12-23:** 146 idle, 152-162 playing. At 20 ms with 0.5 ms sends 153-155 (USB 100, Ethernet 31-33, timer 20-21), 92 MB,
   0 gaps and 0 late packets after 281 s of music, level 20.35 ms, -0.96 ppm.
 - **Fast card at 500 ms, 4 ms sends, on the Pi:** 242-249 (timer 110-113, USB 100, Ethernet 30-33), no gaps in a minute. Same as at 2 ms.

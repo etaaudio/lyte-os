@@ -15,7 +15,7 @@ static inline int settings_parse(settings *s, const char *line)
 {
     int bad = 0;
     bool fast = strstr(line, "lyte.fast=1") != NULL;
-    *s = (settings){ .name = "Lyte-OS", .buffer_ms = 20, .buffer_us = 1000, .fast = fast };
+    *s = (settings){ .name = "Lyte-OS", .buffer_ms = 20, .buffer_us = 20000, .fast = fast };
     while (*line) {
         size_t n = strcspn(line, " \t\r\n");
         char w[64];

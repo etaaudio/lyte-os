@@ -10,7 +10,7 @@ DAC. A Windows PC and other DACs haven't been tested properly yet.
 ## The ETA system
 
 Lyte OS has its own small receiver and links to [eta-protocol](https://github.com/etaaudio/eta-protocol) for the rest. When that
-changes, GitHub builds and starts every card with it, and only then moves Lyte OS along and publishes a new
+changes, GitHub builds and starts the card with it, and only then moves Lyte OS along and publishes a new
 [beta](https://github.com/etaaudio/lyte-os/releases/tag/beta). None of ETA's sender goes on the card: a sender only plays to it in tests.
 
 | Step | Project | What you download |
@@ -22,22 +22,25 @@ changes, GitHub builds and starts every card with it, and only then moves Lyte O
 | Receive, a whole system | [ODE](https://github.com/etaaudio/open-design-endpoint-gentoo) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
 | Receive, ETA only | **Lyte OS** (this one, experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
 
-## The cards
+## The card
 
-| Card | For | Interrupts a second while playing, measured on the Pi |
-|---|---|---|
-| `lyte-os-card.img` | Normal: 20 ms buffer, one core that rests | about 223 |
-| `lyte-os-fast-card.img` | **Experimental.** Buffers down to 0.5 ms, a second core that never rests | about 250 |
-| `lyte-os-notick-card.img` | **Experimental.** The fast card with Linux's 100-a-second clock tick off | about 156 |
-| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | 138 to 148 |
+There is one card, `lyte-os-card.img`. It makes **138 to 148 interrupts a second** while playing, measured on a real Pi:
 
-At 2 ms and less the music still has gaps. The fast cards start at 1 ms: choose more in `eta-tui` (`b`).
-Nobody expects them to sound different: the point is control, few interrupts, and a device that does one job.
+- It starts with a 20 ms buffer. Choose another, down to 0.5 ms, in `eta-tui` (`b`). At 2 ms and less the music still has gaps.
+- One processor core does nothing but sound and never rests. A second one does everything else.
+- Linux's clock tick, 100 times a second, is off on both cores.
+- The kernel is built by Clang and optimised as one piece (full LTO).
+
+The normal, fast and notick cards in [0.1.0](https://github.com/etaaudio/lyte-os/releases/tag/v0.1.0) were the steps to this one.
+Nobody expects it to sound different: the point is control, few interrupts, and a device that does one job.
 
 ## Measured
 
 On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable, 2026-12-23.
 Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide, not a promise.
+
+The card is the one called Clang here. The others are the earlier steps, from 0.1.0. It was measured when it still started at 1 ms;
+only that has changed since.
 
 **Interrupts a second, by source**
 
@@ -67,7 +70,7 @@ which an interrupt count doesn't show.
 
 | What | Result |
 |---|---|
-| Memory in use, fast and notick cards | 92 MB |
+| Memory in use | 92 MB |
 | Programs running | 2 |
 | Linux's start to ready | 3.6 seconds |
 | Smallest queue the USB chip played from without running out | 0.5 ms for 10 minutes, with silence; 0.375 ms ran out within 30 seconds |
@@ -79,18 +82,17 @@ Other sample rates and other DACs haven't been measured. More in `docs/interrupt
 
 ## Get it
 
-Download a card from [Releases](https://github.com/etaaudio/lyte-os/releases). GitHub builds every card and checks that it
+Download a card from [Releases](https://github.com/etaaudio/lyte-os/releases). GitHub builds the card and checks that it
 starts in an emulator. The emulator has no USB, so sound is only tested on a real Pi. Builds between releases are under
-**Actions**, in the newest **Build cards** run, for 30 days (sign in to GitHub first).
+**Actions**, in the newest **Build the card** run, for 30 days (sign in to GitHub first).
 
 Or build it on an Apple Silicon Mac (M1 or newer) with [Homebrew](https://brew.sh):
 
 ```sh
 bash setup-mac.sh     # once: installs the tools
 ./build.sh            # makes build/lyte-os-card.img
-./build.sh notick     # or fast, clang: build/lyte-os-notick-card.img and so on
 ./build.sh play       # ETA's own sender plays to it, with a pretend DAC that checks every sample
-./build.sh emulate    # starts the normal card in the emulator and checks it
+./build.sh emulate    # starts the card in the emulator and checks it
 ```
 
 ## Put it on a card
@@ -124,7 +126,7 @@ senders can stay paired until the cable is pulled or the power goes off; the new
 
 ## Settings
 
-Put the card in the PC or Mac and open the drive `LYTE-OS`. You can change the name and the buffer (10 to 500 ms on the normal card) in
+Put the card in the PC or Mac and open the drive `LYTE-OS`. You can change the name and the buffer (0.5 to 500 ms) in
 `lyte.txt`. Keep it on one line and leave the rest as it is.
 
 ## What is here
@@ -135,8 +137,8 @@ Put the card in the PC or Mac and open the drive `LYTE-OS`. You can change the n
 | `docs/designs/fast-mode.md`, `docs/interrupts.md`, `docs/ppm.md` | Small buffers, and what was measured |
 | `build.sh`, `setup-mac.sh` | Build it; get the Mac ready |
 | `kernel/`, `init/`, `rx/`, `boot/` | Kernel settings, the starter, the receiver, the Pi's start-up settings |
-| `eta/`, `docs/receiver-rules.md` | ETA's shared files; which of its rules Lyte OS follows |
-| `usbtest/` | The fast cards' kernel patches, and a card that measures how late the Pi can hand over sound |
+| `eta-protocol/`, `docs/receiver-rules.md` | A link to ETA's shared files; which of its rules Lyte OS follows |
+| `usbtest/` | A card that measures how late the Pi can hand over sound |
 
 ## Licence
 
