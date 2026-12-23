@@ -1,0 +1,51 @@
+# The quiet test: which changes are real improvements
+
+* **Status:** built, not run on a Pi yet (2026-12-23). The rules below were set before any result was seen.
+
+One card goes through every version by itself while music plays, changing every 30 seconds. So a busy Mac, the cable and the DAC
+are nearly the same for all of them, and nobody has to swap cards.
+
+## What changes
+
+| Variable | Values | Where |
+|---|---|---|
+| How the USB chip reports finished sound | every 10 ms (the main card today), every 16 ms, or never: the sound core collects it | by itself |
+| How long the network chip may stay quiet | 50 ms (today), 500 ms | by itself |
+| Buffer and send cycle | 20/0.5, 10/0.5, 5/0.25, 2/0.25 and 1/0.25 ms | `tests/quiet.py`, through ETA |
+| Cores | two; one | a second card, buffers of 10 ms and more only |
+
+The first two make six versions, written as `usb/network`: `10/50` is today's main card, `0/500` changes the most.
+One core sleeps until the USB chip reports, so there only `10/50` and `10/500` are possible.
+
+Not controlled, but written down with each reading: how busy the Mac was, and packets that came late.
+
+## What is measured
+
+Each version runs for three windows of 10 seconds. The first is left out, because the change falls in it. With two rounds that gives four
+windows for each version at each size. The second round takes the sizes in the opposite order.
+
+## What counts as better
+
+A version beats today's card only if all of these hold:
+
+1. At least 10 interrupts a second fewer in total (the middle value).
+2. No more missing sound or running dry at any size. At 10 ms and up: at most 1.5 times today's, so none if today's has none.
+   Under 10 ms: at most 1.5 times today's plus 5 a window.
+3. No more windows with late packets than today's card (up to a third more is taken as chance).
+4. At most 5 more interrupts a second on the sound core.
+
+Missing sound is compared only in windows without late packets, since those can be the Mac's doing. With fewer than three such windows at
+any size the answer is UNSURE, and that size has to be run again. Memory is shown but doesn't decide.
+
+**One core against two** is compared by hand from the two tables: they are different cards, so the conditions are less alike.
+
+## After this
+
+- The winner goes on a normal card and plays for 30 minutes at 20/0.5 ms: nothing missing, or it doesn't go into the main card.
+  Four short windows can't show a fault that comes once in ten minutes.
+- Then: which core handles the interrupts that are left. That is a separate change, tested the same way.
+
+## Limits
+
+- None of this says anything about how it sounds.
+- The USB part was tried on an emulated USB chip, not a Pi's. Only the Pi can show its interrupts and its timing.

@@ -31,6 +31,7 @@ run_tests() {
     build/test_eta
     cc -std=gnu11 -O2 -Wall -Wextra -Werror tests/test_late.c -o build/test_late
     build/test_late
+    python3 -I tests/quiet.py
 }
 
 get_firmware() {
@@ -213,7 +214,7 @@ emulate_one() {   # $1 = lyte.test value, $2 = seconds, $3... = texts that must 
 }
 emulate() {
     [ -f build/sdcard/lyte.img ] || die "build first: ./build.sh"
-    local a b c d h r=0
+    local a b c d q h r=0
     # A sender on the emulated cable: message and field numbers come from ETA's own list.
     python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
     emulate_one normal 30 'ok two cores' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
@@ -221,7 +222,8 @@ emulate() {
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
     emulate_one freeze 30 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
     emulate_one spoiled 30 'FAIL two cores: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
-    wait $h || r=1; wait $d || r=1; wait $a || r=1; wait $b || r=1; wait $c || r=1
+    emulate_one quiet 65 'test: usb 16, net 50' 'interrupts: [0-9]+ a second' & q=$!
+    wait $h || r=1; wait $q || r=1; wait $d || r=1; wait $a || r=1; wait $b || r=1; wait $c || r=1
     for t in stop freeze; do
         [ "$(grep -c 'receiver started' build/emulate-$t.log)" -ge 2 ] || { echo "not started again after: $t"; r=1; }
     done

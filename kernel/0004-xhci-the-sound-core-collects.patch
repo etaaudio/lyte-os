@@ -7,13 +7,13 @@
 + * Lyte OS: the core that plays never sleeps and reads `lyte` all the time. Once a millisecond that also takes in what the chip
 + * has finished, in place of the interrupt. Nobody reading for 50 ms: new transfers interrupt again. Everything else always does.
 + */
-+static u64 lyte_polled;
++static u64 lyte_polled, lyte_marked;	/* marked: when a transfer was last told not to interrupt; collect for a second after */
 +void lyte_poll(struct xhci_hcd *xhci)
 +{
 +	u64 now = ktime_get_ns();
 +	unsigned long flags;
 +
-+	if (now - READ_ONCE(lyte_polled) < NSEC_PER_MSEC)
++	if (now - READ_ONCE(lyte_polled) < NSEC_PER_MSEC || (READ_ONCE(lyte_report) && now - READ_ONCE(lyte_marked) > NSEC_PER_SEC))
 +		return;
 +	WRITE_ONCE(lyte_polled, now);
 +	local_bh_disable();	/* the finished transfers are handed over at its end, on this core */
@@ -28,19 +28,21 @@
   * xHCI spec says we can get an interrupt, and if the HC has an error condition,
   * we might get bad data out of the event ring.  Section 4.10.2.7 has a list of
   * indicators of an event TRB error, but we check the status *first* to be safe.
-@@ -4247,6 +4268,9 @@
+@@ -4247,6 +4268,11 @@
  {
  	if (xhci->hci_version < 0x100)
  		return false;
 +	/* Lyte OS: no interrupt for sound that the sound core will collect itself, see lyte_poll() */
-+	if (ktime_get_ns() - READ_ONCE(lyte_polled) < 50 * NSEC_PER_MSEC)
++	if (!READ_ONCE(lyte_report) && ktime_get_ns() - READ_ONCE(lyte_polled) < 50 * NSEC_PER_MSEC) {
++		WRITE_ONCE(lyte_marked, ktime_get_ns());
 +		return true;
++	}
  	/* always generate an event interrupt for the last TD */
  	if (i == num_tds - 1)
  		return false;
 --- a/drivers/usb/host/xhci.c
 +++ b/drivers/usb/host/xhci.c
-@@ -54,6 +54,7 @@
+@@ -54,12 +54,31 @@
  
  	if (!x)
  		return -ENODEV;
@@ -48,12 +50,38 @@
  	return sysfs_emit(b, "%u %u %u\n", readl(&x->run_regs->microframe_index) & 0x3fff,
  			  READ_ONCE(lyte_ran_dry), HCS_IST(x->hcs_params2));
  }
+ static const struct kernel_param_ops lyte_ops = { .get = lyte_get };
+ module_param_cb(lyte, &lyte_ops, NULL, 0444);
+ 
++/* How finished sound is reported: 0: the sound core collects it, else by interrupt, at most one in so many ms (16 is the chip's most) */
++unsigned int lyte_report;
++static int lyte_report_set(const char *v, const struct kernel_param *kp)
++{
++	int err = param_set_uint_minmax(v, kp, 0, 16);
++	struct xhci_hcd *x = READ_ONCE(lyte_xhci);
++	unsigned long flags;
++
++	if (err || !x || !lyte_report)
++		return err;
++	spin_lock_irqsave(&x->lock, flags);
++	xhci_set_interrupter_moderation(x->interrupters[0], lyte_report * NSEC_PER_MSEC);
++	spin_unlock_irqrestore(&x->lock, flags);
++	return 0;
++}
++static const struct kernel_param_ops lyte_report_ops = { .set = lyte_report_set, .get = param_get_uint };
++module_param_cb(lyte_report, &lyte_report_ops, &lyte_report, 0644);
++
+ void xhci_portsc_writel(struct xhci_port *port, u32 val)
+ {
+ 	trace_xhci_portsc_writel(port, val);
 --- a/drivers/usb/host/xhci.h
 +++ b/drivers/usb/host/xhci.h
-@@ -1869,6 +1869,7 @@
+@@ -1868,7 +1868,8 @@
+ int xhci_start(struct xhci_hcd *xhci);
  int xhci_reset(struct xhci_hcd *xhci, u64 timeout_us);
  int xhci_run(struct usb_hcd *hcd);
- extern unsigned int lyte_ran_dry;
+-extern unsigned int lyte_ran_dry;
++extern unsigned int lyte_ran_dry, lyte_report;
 +void lyte_poll(struct xhci_hcd *xhci);
  int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks);
  void xhci_shutdown(struct usb_hcd *hcd);
