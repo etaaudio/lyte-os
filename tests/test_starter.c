@@ -18,5 +18,6 @@ int main(void)
     sources(b, s);
     assert(!strcmp(s[0].name, "arch_timer") && s[0].n == 1005 && !strcmp(s[1].name, "xhci_hcd") && s[1].n == 300);
     assert(!strcmp(s[2].name, "eth0") && s[2].n == 17 && !strcmp(s[3].name, "IPI0") && s[3].n == 5 && !s[4].name[0]);
+    assert(sound_core == 8);
     puts("ok interrupts by source");
 }

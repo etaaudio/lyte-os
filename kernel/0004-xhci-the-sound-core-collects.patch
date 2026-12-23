@@ -1,0 +1,60 @@
+--- a/drivers/usb/host/xhci-ring.c
++++ b/drivers/usb/host/xhci-ring.c
+@@ -3314,6 +3314,27 @@
+ }
+ 
+ /*
++ * Lyte OS: the core that plays never sleeps and reads `lyte` all the time. Once a millisecond that also takes in what the chip
++ * has finished, in place of the interrupt. Nobody reading for 50 ms: new transfers interrupt again. Everything else always does.
++ */
++static u64 lyte_polled;
++void lyte_poll(struct xhci_hcd *xhci)
++{
++	u64 now = ktime_get_ns();
++	unsigned long flags;
++
++	if (now - READ_ONCE(lyte_polled) < NSEC_PER_MSEC)
++		return;
++	WRITE_ONCE(lyte_polled, now);
++	local_bh_disable();	/* the finished transfers are handed over at its end, on this core */
++	spin_lock_irqsave(&xhci->lock, flags);
++	if (unhandled_event_trb(xhci->interrupters[0]->event_ring))
++		xhci_handle_events(xhci, xhci->interrupters[0], false);
++	spin_unlock_irqrestore(&xhci->lock, flags);
++	local_bh_enable();
++}
++
++/*
+  * xHCI spec says we can get an interrupt, and if the HC has an error condition,
+  * we might get bad data out of the event ring.  Section 4.10.2.7 has a list of
+  * indicators of an event TRB error, but we check the status *first* to be safe.
+@@ -4247,6 +4268,9 @@
+ {
+ 	if (xhci->hci_version < 0x100)
+ 		return false;
++	/* Lyte OS: no interrupt for sound that the sound core will collect itself, see lyte_poll() */
++	if (ktime_get_ns() - READ_ONCE(lyte_polled) < 50 * NSEC_PER_MSEC)
++		return true;
+ 	/* always generate an event interrupt for the last TD */
+ 	if (i == num_tds - 1)
+ 		return false;
+--- a/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.c
+@@ -54,6 +54,7 @@
+ 
+ 	if (!x)
+ 		return -ENODEV;
++	lyte_poll(x);
+ 	return sysfs_emit(b, "%u %u %u\n", readl(&x->run_regs->microframe_index) & 0x3fff,
+ 			  READ_ONCE(lyte_ran_dry), HCS_IST(x->hcs_params2));
+ }
+--- a/drivers/usb/host/xhci.h
++++ b/drivers/usb/host/xhci.h
+@@ -1869,6 +1869,7 @@
+ int xhci_reset(struct xhci_hcd *xhci, u64 timeout_us);
+ int xhci_run(struct usb_hcd *hcd);
+ extern unsigned int lyte_ran_dry;
++void lyte_poll(struct xhci_hcd *xhci);
+ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks);
+ void xhci_shutdown(struct usb_hcd *hcd);
+ void xhci_stop(struct usb_hcd *hcd);

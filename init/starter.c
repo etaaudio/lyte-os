@@ -87,10 +87,10 @@ static bool put(const char *path, const char *v)
     return ok;
 }
 
-/* The receiver empties the network chip every 10 ms, so its interrupts may wait up to 50 ms. */
+/* The receiver empties the network chip all the time, so its interrupts may wait: up to 500 ms, should it ever stop. */
 static bool network_up(void)
 {
-    if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "50000000")) return false;
+    if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "500000000")) return false;
     struct ifreq r = { .ifr_name = "eth0" };
     int s = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (s < 0) return false;
@@ -117,12 +117,14 @@ static void give_usb(void)
 /* Interrupts by source, all cores together. */
 enum { SOURCES = 48 };
 typedef struct { char name[16]; unsigned long long n; } source;
+static unsigned long long sound_core;   /* all that reached core 1, which plays */
 
 /* Adds up the kernel's list, b (it is cut up). "Err" lines count faults, not interrupts. */
 static void sources(char *b, source s[SOURCES])
 {
     int cores = 0;
     memset(s, 0, SOURCES * sizeof *s);
+    sound_core = 0;
     char *save, *line = strtok_r(b, "\n", &save);
     for (char *p = line; p && (p = strstr(p, "CPU")); p += 3) cores++;
     while ((line = strtok_r(NULL, "\n", &save))) {
@@ -134,6 +136,7 @@ static void sources(char *b, source s[SOURCES])
             unsigned long long v = strtoull(p, &e, 10);
             if (e == p) break;
             n += v;
+            if (i == 1) sound_core += v;
         }
         line += strspn(line, " ");
         char *w = strrchr(p, ' ');   /* a device's name comes last; the cores' own signals go by their label */
@@ -149,6 +152,7 @@ static double interrupts(double seconds, char *top, size_t cap)
     static char b[32768];
     static source was[SOURCES], now[SOURCES];
     double sum = 0, each[SOURCES] = { 0 };
+    unsigned long long c0 = sound_core;
     top[0] = 0;
     memcpy(was, now, sizeof was);
     if (!slurp("/proc/interrupts", b, sizeof b)) return 0;
@@ -165,15 +169,14 @@ static double interrupts(double seconds, char *top, size_t cap)
         if (each[m] >= .5) snprintf(top + n, cap - n, "%s%s:%.0f", n ? "," : "", now[m].name, each[m]);
         each[m] = 0;
     }
-    static unsigned long long rests, stops;   /* how often the processor rested, and how often Linux's clock then stopped too */
-    unsigned long long r0 = rests, s0 = stops;
+    static unsigned long long rests;   /* how often the first core rested */
+    unsigned long long r0 = rests;
     static char tl[32768];
     char *p;
     if (slurp("/proc/timer_list", tl, sizeof tl) && (p = strstr(tl, ".idle_calls")) && (p = strchr(p, ':'))) {
         rests = strtoull(p + 1, NULL, 10);
-        if ((p = strstr(p, ".idle_sleeps")) && (p = strchr(p, ':'))) stops = strtoull(p + 1, NULL, 10);
         size_t n = strlen(top);
-        snprintf(top + n, cap - n, "%srests:%.0f,stops:%.0f", n ? "," : "", (double)(rests - r0) / seconds, (double)(stops - s0) / seconds);
+        snprintf(top + n, cap - n, "%srests:%.0f,core1:%.0f", n ? "," : "", (double)(rests - r0) / seconds, (double)(sound_core - c0) / seconds);
     }
     return sum;
 }
