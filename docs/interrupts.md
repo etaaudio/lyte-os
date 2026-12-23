@@ -68,7 +68,7 @@ makes anyway, then sends each sender one message. `eta rx output` asks only the 
 16-23), 92 MB. The notick card had 153-155 at 20 ms with 0.5 ms sends; most of that difference is Ethernet (31-33 there), which isn't
 explained, so it isn't shown to be Clang's doing.
 
-How it played: Gaps plus times the DAC ran dry, in 20 seconds, the worst run: green 0, yellow 1 to 9, orange 10 to 99, red 100 or more, "-" not
+How it played: gaps plus times the DAC ran dry, in 20 seconds, the worst run: green 0, yellow 1 to 9, orange 10 to 99, red 100 or more, "-" not
 possible (under two sends). Most were run twice or three times. Runs made while other tests loaded the Mac were left out where
 there was another one.
 
