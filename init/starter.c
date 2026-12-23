@@ -198,6 +198,21 @@ static long kb(const char *path, const char *key)   /* a "Key:  123 kB" line; 0:
     return slurp(path, b, sizeof b) && (p = strstr(b, key)) ? strtol(p + strlen(key), NULL, 10) : 0;
 }
 
+/* The test card (lyte.test=quiet) goes through these by itself while music plays, so all of them meet the same conditions.
+ * usb: ms between the USB chip's reports, "0": the sound core collects them. net: ms the network chip may stay quiet. */
+static const struct { const char *usb, *net; } ways[] = { { "10", "50" }, { "16", "50" }, { "0", "50" }, { "10", "500" }, { "16", "500" }, { "0", "500" } };
+enum { WAYS = sizeof ways / sizeof *ways, WINDOWS = 3 };   /* windows of COUNT_S for each; tests/quiet.py leaves the first one out */
+static int way = -1;   /* -1: not the test card */
+static unsigned window;
+
+static bool go(int w)
+{
+    char net[16];
+    snprintf(net, sizeof net, "%s000000", ways[w].net);
+    way = w;
+    return put("/sys/module/xhci_hcd/parameters/lyte_report", ways[w].usb) && put("/sys/class/net/eth0/gro_flush_timeout", net);
+}
+
 static int numbers[2] = { -1, -1 };   /* a pipe: the owner's figures, for the receiver to pass on to the senders */
 
 /* The figures of the last few seconds. Shown in eta-tui beside the DAC's name, so at most 64 letters a line and no spaces in it. */
@@ -208,7 +223,8 @@ static void report(double seconds, double ready, pid_t rx, bool log)
     long all = kb("/proc/meminfo", "MemTotal:");
     double used = (double)(all - kb("/proc/meminfo", "MemAvailable:")) / 1024;
     int n = programs(), k = snprintf(t, sizeof t, "interrupts/s:%.0f,memory:%.1fMB,programs:%d", each, used, n);
-    if (ready > 0) k += snprintf(t + k, sizeof t - (size_t)k, ",started-in:%.1fs", ready);
+    if (way >= 0) k = snprintf(t, sizeof t, "interrupts/s:%.0f,memory:%.1fMB,test:%s/%s,n:%u", each, used, ways[way].usb, ways[way].net, ++window);
+    else if (ready > 0) k += snprintf(t + k, sizeof t - (size_t)k, ",started-in:%.1fs", ready);
     snprintf(t + k, sizeof t - (size_t)k, " %s", top);   /* a second line */
     if (write(numbers[1], t, strlen(t)) < 0 && errno != EAGAIN) say("could not pass the figures on");   /* full: the receiver is busy */
     if (!log) return;
@@ -263,11 +279,12 @@ int main(void)
     slurp("/sys/devices/system/cpu/online", b, sizeof b);
     b[strcspn(b, "\n")] = 0;
     char line[4096] = "";
+    bool one = false;
     slurp("/proc/cmdline", line, sizeof line);
     if (strstr(line, "lyte.test=usb") || strstr(line, "lyte.fast=1")) {   /* fast mode and the USB test card: a second core for sound alone */
         if (strcmp(b, "0-1")) { say("FAIL two cores: cores %s are on", b); ok = false; }
         else say("ok two cores");
-    } else if (strcmp(b, "0")) { say("FAIL one core: cores %s are on; is maxcpus=1 in lyte.txt?", b); ok = false; }
+    } else if (one = true, strcmp(b, "0")) { say("FAIL one core: cores %s are on; is maxcpus=1 in lyte.txt?", b); ok = false; }
     else say("ok one core");
 
     if (wait_for("/sys/class/net/eth0") && network_up()) say("ok network port");
@@ -275,6 +292,7 @@ int main(void)
     if (wait_for("/sys/bus/usb/devices/usb1")) say("ok USB chip");
     else { say("FAIL USB chip"); ok = false; }
     give_usb();
+    if (strstr(line, "lyte.test=quiet") && !go(0)) say("FAIL test: could not change the settings");
 
     if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
     pid_t rx = -1;
@@ -335,6 +353,11 @@ int main(void)
             if (count_from > 0 && t - count_from >= COUNT_S) {
                 report(t - count_from, ready, rx, log);
                 log = false;   /* to serial once, or its own interrupts would count */
+                if (way >= 0 && window % WINDOWS == 0) {
+                    do way = (way + 1) % WAYS; while (one && strcmp(ways[way].usb, "10"));   /* on one core it sleeps until a report: 10 ms at most */
+                    if (!go(way)) say("could not change to usb %s, net %s", ways[way].usb, ways[way].net);
+                    if (!good) say("test: usb %s, net %s", ways[way].usb, ways[way].net);
+                }
                 count_from = t;
             }
         }

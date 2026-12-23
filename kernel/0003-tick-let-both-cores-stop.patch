@@ -31,8 +31,8 @@
 -
 +	/*
 +	 * Lyte OS: the core that keeps the time may stop too, though the other
-+	 * is busy without a tick. The USB chip wakes it every 10 ms, and it
-+	 * brings the time up to date whenever it wakes.
++	 * is busy without a tick. The starter wakes it once a second at least,
++	 * and it brings the time up to date whenever it wakes.
 +	 */
  	return true;
  }
