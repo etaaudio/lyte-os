@@ -28,7 +28,7 @@ in `build.sh` (now 0.5.0). None of ETA's sender goes on the card.
 | `lyte-os-card.img` | Normal: 20 ms buffer, one core that rests | about 223 |
 | `lyte-os-fast-card.img` | **Experimental.** Buffers down to 0.5 ms, a second core that never rests | about 250 |
 | `lyte-os-notick-card.img` | **Experimental.** The fast card with Linux's 100-a-second clock tick off | about 156 |
-| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | run on one Pi |
+| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | 138 to 148 |
 
 At 2 ms and less the music still has gaps. The fast cards start at 1 ms: choose more in `eta-tui` (`b`).
 Nobody expects them to sound different: the point is control, few interrupts, and a device that does one job.
