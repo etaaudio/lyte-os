@@ -62,6 +62,31 @@ makes anyway, then sends each sender one message. `eta rx output` asks only the 
 
 **Don't use interrupts per send.** The total hardly changes with the send cycle, so more sends only make each one look cheaper.
 
+## The Clang card (2026-12-23)
+
+91 readings at 44 combinations of buffer and send cycle: **138 to 148 a second in all of them** (USB 100, Ethernet 20-23, timer
+16-23), 92 MB. The notick card had 153-155 at 20 ms with 0.5 ms sends; most of that difference is Ethernet (31-33 there), which isn't
+explained, so it isn't shown to be Clang's doing.
+
+How it played: Gaps plus times the DAC ran dry, in 20 seconds, the worst run: green 0, yellow 1 to 9, orange 10 to 99, red 100 or more, "-" not
+possible (under two sends). Most were run twice or three times. Runs made while other tests loaded the Mac were left out where
+there was another one.
+
+| Buffer | 0.125 ms sends | 0.25 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|---|
+| 0.5 ms | red | red | - | - | - | - |
+| 0.75 ms | red | red | - | - | - | - |
+| 1 ms | orange | orange | orange | - | - | - |
+| 2 ms | yellow | orange | red | red | - | - |
+| 3 ms | yellow | yellow | green | yellow | - | - |
+| 5 ms | orange | green | green | yellow | red | - |
+| 10 ms | yellow | green | green | yellow | yellow | green |
+| 14 ms | green | green | yellow | yellow | yellow | green |
+| 20 ms | green | green | green | yellow | yellow | green |
+| 50 ms | green | green | green | green | green | green |
+
+20 ms with 0.5 ms sends: nothing missing in 5 minutes. 5 ms with 2 ms sends: 5,036 gaps once, none the next time; not explained.
+
 ## Still open
 
 About 100 timer interrupts a second at 20 ms, one for each DAC wake-up. `stops` is close to `rests`, so Linux's clock does stop

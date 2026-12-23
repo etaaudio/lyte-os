@@ -28,7 +28,7 @@ in `build.sh` (now 0.5.0). None of ETA's sender goes on the card.
 | `lyte-os-card.img` | Normal: 20 ms buffer, one core that rests | about 223 |
 | `lyte-os-fast-card.img` | **Experimental.** Buffers down to 0.5 ms, a second core that never rests | about 250 |
 | `lyte-os-notick-card.img` | **Experimental.** The fast card with Linux's 100-a-second clock tick off | about 156 |
-| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | not run on a Pi yet |
+| `lyte-os-clang-card.img` | **Experimental.** The notick card, its kernel built by Clang with full LTO | run on one Pi |
 
 At 2 ms and less the music still has gaps. The fast cards start at 1 ms: choose more in `eta-tui` (`b`).
 Nobody expects them to sound different: the point is control, few interrupts, and a device that does one job.
@@ -47,6 +47,7 @@ Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide
 | Fast | 2 ms, 0.125 ms | 111-119 | 100 | 31-33 | **246-255** |
 | Fast | 500 ms, 4 ms | 110-113 | 100 | 30-33 | **242-249** |
 | Notick | 20 ms, 0.5 ms | 20-21 | 100 | 31-33 | **153-155** |
+| Clang | 20 ms, 0.5 ms | 18-23 | 100 | 20-22 | **140-148** |
 
 The normal card stays at about 223 from 16 ms up, whatever the send cycle. The fast cards keep one core busy all the time,
 which an interrupt count doesn't show.
@@ -57,6 +58,7 @@ which an interrupt count doesn't show.
 |---|---|---|---|
 | Normal | 40 combinations, 10 to 50 ms | 10 seconds each | 0 |
 | Notick | 20 ms, 0.5 ms | nearly 5 minutes | **0** |
+| Clang | 20 ms, 0.5 ms | 5 minutes | **0** |
 | Fast | 500 ms, 4 ms | 1 minute | 0 |
 | Fast | 2 ms, 0.125 ms | 2 minutes, twice | 0 and 3: the Mac's player fell behind in the second |
 
@@ -71,7 +73,7 @@ which an interrupt count doesn't show.
 | Longest time the Pi was held up in that test | 0.62 ms |
 | Speed correction by ETA at 2 ms, over 2 minutes | average -4.6 ppm, plus or minus 6.2 |
 
-The clang card, other sample rates and other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
+Other sample rates and other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
 `docs/designs/fast-mode.md`.
 
 ## Get it
