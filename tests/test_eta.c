@@ -347,6 +347,10 @@ int main(void)
     BLOCK(2000, 7000 * MS); assert(code() == ETA_ERR_BAD_SETTING);
     BLOCK(1000, 8000 * MS); SAYS(1000, 1000);
     BLOCK(0, 9000 * MS); SAYS(125, 0);
+    fresh(20); rx_fast(20000); rx_blocks(125);
+    assert(rx_block() == 2000);   /* by the buffer, unless the program has its own usual one */
+    rx_usual_block(125); assert(rx_block() == 125);
+    BLOCK(1000, 1); hello(&pc, 1, 1, 0); BLOCK(1000, 2000 * MS); SAYS(1000, 1000);
     rx_blocks(1000);   /* a DAC of USB 1: a packet every ms */
     BLOCK(500, 11000 * MS); assert(code() == ETA_ERR_BAD_SETTING && rx_block() == 1000);
 

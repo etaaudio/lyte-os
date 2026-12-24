@@ -144,6 +144,7 @@ int main(void)
         if (sched_setaffinity(0, sizeof one, &one) || !usb_fast()) { printf("receiver: FAIL fast mode: no second core or USB clock\n"); sleep(1); return 5; }
         rx_fast(s.buffer_us);
         rx_blocks(125);
+        rx_usual_block(125);
         printf("receiver: name %s, fast mode, buffer %g ms, user %u\n", s.name, s.buffer_us / 1000., (unsigned)getuid());
     } else printf("receiver: name %s, buffer %u ms, user %u\n", s.name, s.buffer_ms, (unsigned)getuid());
 
