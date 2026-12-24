@@ -1,0 +1,9 @@
+Lyte OS test: let the starter switch the batching of the kernel's clean-ups while it runs. Not for a release.
+--- a/kernel/rcu/tree.c
++++ b/kernel/rcu/tree.c
+@@ -3150,7 +3150,7 @@
+ 
+ #ifdef CONFIG_RCU_LAZY
+ static bool enable_rcu_lazy __read_mostly = !IS_ENABLED(CONFIG_RCU_LAZY_DEFAULT_OFF);
+-module_param(enable_rcu_lazy, bool, 0444);
++module_param(enable_rcu_lazy, bool, 0644);

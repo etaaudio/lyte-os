@@ -233,12 +233,12 @@ static void report(double seconds, double ready, pid_t rx, bool log)
     say("memory: %.1f MB used of %.0f MB; starter %ld kB, receiver %ld kB", used, (double)all / 1024, kb("/proc/self/status", "VmRSS:"), kb(p, "VmRSS:"));
 }
 
-/* The Ethernet test card (lyte.test=ethernet), while music plays: three windows of COUNT_S with the network driver as in 1.0, three with its fix
- * (kernel/0005), then the timers that went off on core 0 in that minute, a page each LIST_S. Then again. The fix is never on for longer
+/* The timer test card (lyte.test=ethernet), while music plays, always with the Ethernet fix (kernel/0005): three windows of COUNT_S with the
+ * kernel's clean-ups (RCU) at once, three with them saved up (RCU_LAZY), then the timers that went off on core 0 in that minute, a page each LIST_S. Then again. The fix is never on for longer
  * than that. tests/ethernet.py reads it. */
 enum { LIST_S = 2, STEPS = 6, TIMERS = 97 };
 static int step = -1;   /* -1: not this card */
-#define FIX "/sys/module/genet/parameters/lyte_tx"
+#define FIX "/sys/module/rcutree/parameters/enable_rcu_lazy"
 #define HELD "/sys/module/genet/parameters/lyte_held"
 
 static int timers(char name[TIMERS][32], unsigned n[TIMERS])
@@ -295,7 +295,7 @@ static void ethernet(double seconds)
         }
     }
     if (write(numbers[1], t, (size_t)k) < 0 && errno != EAGAIN) say("could not pass the figures on");
-    if (access(FIX, F_OK)) say("FAIL no such network driver");
+    if (access(FIX, F_OK)) say("FAIL no switch for the clean-ups");
 }
 
 static bool give(int fd, int as)   /* dup2 onto itself would leave close-on-exec set */
@@ -369,7 +369,7 @@ int main(void)
     give_usb();
     if (strstr(line, "lyte.test=quiet") && !go(0)) say("FAIL test: could not change the settings");
 
-    if (strstr(line, "lyte.test=ethernet")) step = STEPS;   /* begins with a list, of the start */
+    if (strstr(line, "lyte.test=ethernet")) step = STEPS, put(FIX, "0");   /* begins with a list, of the start */
     if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
     pid_t rx = -1;
     int alive = -1;

@@ -40,7 +40,7 @@ jobs:
         round: [1, 2, 3, 4, 5, 6, 7, 8]
         k: [card, "1.0"]   # 1.0: the kernel of the core-layouts run, for comparison
         l:
-          - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1" }
+          - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1 rcu_nocbs=0-1 c_lazy=1" }
     steps:
       - uses: actions/checkout@v7
         with: { submodules: recursive, persist-credentials: false }

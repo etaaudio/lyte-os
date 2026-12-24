@@ -7,7 +7,7 @@ diff -ur a/drivers/net/ethernet/broadcom/genet/bcmgenet.c b/drivers/net/ethernet
  
  /* Unlocked version of the reclaim routine */
 +/* Lyte OS test: 1: collect sent packets when the next one goes out, and have no interrupt for it unless the queue is full. */
-+static bool lyte_tx;
++static bool lyte_tx = true;
 +module_param(lyte_tx, bool, 0644);
 +static int lyte_held;	/* the most sent and not yet collected when another one goes out; the test writes 0 */
 +module_param(lyte_held, int, 0644);

@@ -84,7 +84,11 @@ int main(void)
         give_usb();
         access("/sys/bus/usb/devices/1-1", F_OK);
         if (waitpid(rx, &st, WNOHANG) == rx) { say("RECEIVER ENDED %d", WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st)); for (;;) pause(); }
-        if (t - last >= 9.95) { count(); last = t; }
+        if (t - last >= 9.95) {
+            count(); last = t;
+            static int lazy;   /* c_lazy=1: the clean-ups (RCU) saved up, and at once, by turns */
+            if (number("c_lazy") == 1) { lazy = !lazy; if (!put("/sys/module/rcutree/parameters/enable_rcu_lazy", lazy ? "1" : "0")) say("FAIL clean-ups"); say("saved up: %d", lazy); }
+        }
         nap_ms(1000);
     }
 }
