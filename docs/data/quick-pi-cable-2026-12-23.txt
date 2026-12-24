@@ -1,0 +1,18 @@
+ok judging the test card
+on en3 - to put back: 20 4000
+10/50 (ok, took 25 s)
+  10 ms: missing 0, dry 0, late 0 of 8011, level 4
+   5 ms: missing 0, dry 0, late 0 of 16022, level 4
+   2 ms: missing 0, dry 0, late 0 of 16020, level 3
+   1 ms: missing 0, dry 0, late 0 of 16024, level 2
+16/50 (ok, took 25 s)
+  10 ms: missing 0, dry 0, late 0 of 8007, level 4
+   5 ms: missing 0, dry 0, late 0 of 16005, level 3
+   2 ms: missing 0, dry 0, late 0 of 16023, level 2
+   1 ms: missing 0, dry 0, late 0 of 16023, level 0
+0/50 (ok, took 25 s)
+  10 ms: missing 0, dry 0, late 0 of 8012, level 4
+   5 ms: missing 0, dry 0, late 0 of 16004, level 5
+   2 ms: missing 0, dry 0, late 0 of 16023, level 0
+   1 ms: missing 0, dry 0, late 0 of 16027, level 1
+settings back: 20 4000

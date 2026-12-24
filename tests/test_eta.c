@@ -295,6 +295,26 @@ int main(void)
         if (step > 100 && (step < 2000 || step > 2100)) assert(level >= 30 && level <= 48 + 12);
     }
     assert(r.c[C_GAPS] == 1 && !r.trim);
+    /* 30 ms of sound come at once, late, and then on time again: the stream goes on. The PC stands still for 30 ms and goes on where it
+     * was, so all of it is late from then on: the stream ends within 60 ms, and the PC starts a new one */
+    for (int f = 0; f < 2; f++) {
+        fresh(20); if (f) rx_fast(5000);
+        hello(&pc, 1, 1, 0);
+        open_as(&pc, 5, ETA_FMT_S16_LE, 48000, 1, 500, 0);
+        p5 = 0; left = 0;
+        int ended = 0;
+        for (int step = 0; step < 16000 && !ended; step++) {   /* 0.125 ms each */
+            uint64_t now = (uint64_t)step * 125000 + 1;
+            bool held = step >= 4000 && step < 4240, still = step >= 12000 && step < 12240;
+            if (step % 4 == 0 && !still && !held) for (int again = step == 4240 ? 61 : 1; again--; p5 += 24) sound(&pc, 5, p5, 24, now);
+            left = left > 125000 ? left - 125000 : 0;
+            for (int k = 0; k < 400 && left < 31000000 && rx_take(q, 6, left); k++) left += 125000;
+            rx_tick(now, left, 0);
+            if (!r.open) ended = step;
+        }
+        printf("%s, the PC 30 ms behind for good: a new stream %.1f ms after it went on\n", f ? "fast mode" : "smooth mode", (ended - 12240) / 8.);
+        assert(ended >= 12240 && ended < 12240 + 60 * 8 && *last(ETA_T_STATUS, ETA_TAG_STATE) != ETA_ST_NO_DAC);
+    }
     open_as(&pc, 6, ETA_FMT_S16_LE, 48000, 1, 125, 9000 * MS);
     { uint8_t us[4]; eta_put32(us, 750); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BUFFER_US, us, 4); post(&pc, 9000 * MS); }
     assert(r.buffer_us == 750 && !r.open && eta_get32(last(ETA_T_CAPS, ETA_TAG_BUFFER_US)) == 750);

@@ -117,3 +117,12 @@ when the Pi rests. The cause isn't known.
 The send cycle doesn't change it (0.125 and 4 ms: the same), so it isn't the music's packets: the receiver collects those itself, with the
 chip's interrupts off. Likely, not measured: about 20 a second are the 50 ms limit on keeping them off (`gro_flush_timeout`), and the rest
 the Pi's own reports to the sender leaving. In normal mode those fall together with the shared wake-up more often.
+
+## The sound core collects (2026-12-23)
+
+- **USB:** the sound core never sleeps, so it collects finished sound itself, once a millisecond. The chip is told not to interrupt for
+  it (`kernel/0004-*.patch`). If nobody collects for 50 ms, new sound interrupts again. Plugging, unplugging and running dry always do.
+- **On the Pi:** 142 before, 41-42 after; reports every 16 ms gave 106. Nothing missing in 10 minutes. `docs/designs/quiet-test.md`.
+- **Ethernet and timer:** keeping the network chip quiet for 500 ms instead of 50 changed neither (22 and 18), so the guess above, that
+  the limit causes them, was wrong. It stays at 50.
+- `core1` in the list counts the interrupts that reach the sound core. It takes the place of `stops`.
