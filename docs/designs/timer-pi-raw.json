@@ -1,0 +1,294 @@
+{
+ "rows": [
+  {
+   "total": 23,
+   "fix": 0,
+   "sent": 25,
+   "held": 1,
+   "n": 3,
+   "by": {
+    "arch_timer": 20,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 10,
+    "core1": 0
+   }
+  },
+  {
+   "total": 17,
+   "fix": 1,
+   "sent": 30,
+   "held": 1,
+   "n": 4,
+   "by": {
+    "arch_timer": 14,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 8,
+    "core1": 0
+   }
+  },
+  {
+   "total": 19,
+   "fix": 1,
+   "sent": 30,
+   "held": 1,
+   "n": 5,
+   "by": {
+    "arch_timer": 16,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 9,
+    "core1": 0
+   }
+  },
+  {
+   "total": 25,
+   "fix": 1,
+   "sent": 31,
+   "held": 1,
+   "n": 6,
+   "by": {
+    "arch_timer": 20,
+    "IPI1": 3,
+    "eth0": 2,
+    "rests": 11,
+    "core1": 0
+   }
+  },
+  {
+   "total": 26,
+   "fix": 0,
+   "sent": 30,
+   "held": 1,
+   "n": 7,
+   "by": {
+    "arch_timer": 22,
+    "eth0": 2,
+    "IPI1": 2,
+    "rests": 11,
+    "core1": 0
+   }
+  },
+  {
+   "total": 23,
+   "fix": 0,
+   "sent": 30,
+   "held": 1,
+   "n": 8,
+   "by": {
+    "arch_timer": 20,
+    "eth0": 2,
+    "IPI1": 2,
+    "rests": 10,
+    "core1": 0
+   }
+  },
+  {
+   "total": 20,
+   "fix": 0,
+   "sent": 31,
+   "held": 1,
+   "n": 9,
+   "by": {
+    "arch_timer": 17,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 9,
+    "core1": 0
+   }
+  },
+  {
+   "total": 18,
+   "fix": 1,
+   "sent": 31,
+   "held": 1,
+   "n": 10,
+   "by": {
+    "arch_timer": 15,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 8,
+    "core1": 1
+   }
+  },
+  {
+   "total": 17,
+   "fix": 1,
+   "sent": 30,
+   "held": 1,
+   "n": 11,
+   "by": {
+    "arch_timer": 13,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 8,
+    "core1": 0
+   }
+  },
+  {
+   "total": 18,
+   "fix": 1,
+   "sent": 31,
+   "held": 1,
+   "n": 12,
+   "by": {
+    "arch_timer": 14,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 7,
+    "core1": 0
+   }
+  },
+  {
+   "total": 20,
+   "fix": 0,
+   "sent": 30,
+   "held": 1,
+   "n": 13,
+   "by": {
+    "arch_timer": 17,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 9,
+    "core1": 0
+   }
+  },
+  {
+   "total": 22,
+   "fix": 0,
+   "sent": 30,
+   "held": 1,
+   "n": 14,
+   "by": {
+    "arch_timer": 19,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 10,
+    "core1": 0
+   }
+  },
+  {
+   "total": 19,
+   "fix": 0,
+   "sent": 30,
+   "held": 1,
+   "n": 15,
+   "by": {
+    "arch_timer": 16,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 8,
+    "core1": 0
+   }
+  },
+  {
+   "total": 19,
+   "fix": 1,
+   "sent": 30,
+   "held": 1,
+   "n": 16,
+   "by": {
+    "arch_timer": 16,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 9,
+    "core1": 0
+   }
+  },
+  {
+   "total": 16,
+   "fix": 1,
+   "sent": 31,
+   "held": 1,
+   "n": 17,
+   "by": {
+    "arch_timer": 12,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 7,
+    "core1": 0
+   }
+  },
+  {
+   "total": 18,
+   "fix": 1,
+   "sent": 30,
+   "held": 1,
+   "n": 18,
+   "by": {
+    "arch_timer": 15,
+    "eth0": 2,
+    "IPI1": 1,
+    "rests": 8,
+    "core1": 0
+   }
+  }
+ ],
+ "timers": {
+  "6": {
+   "381588/": 1,
+   "2d9164/": 58,
+   "d814c/": 263,
+   "549574/rcu_preempt": 263,
+   "d7238/": 1083,
+   "ed5dc/": 968,
+   "451040/": 230,
+   "d6728/init": 60,
+   "6c0c0/work": 58,
+   "2d7764/work": 7,
+   "125a3c/work": 50,
+   "304940/work": 58,
+   "12593c/work": 5,
+   "8a450/": 53,
+   "4bd580/work": 1,
+   "12de50/work": 11,
+   "3cca80/work": 22,
+   "4141b0/": 30,
+   "4c2440/": 1,
+   "3ca8f8/": 9,
+   "4ecdf8/work": 1,
+   "2a9628/work": 1,
+   "4d9f38/": 2,
+   "3cc5f8/work": 4
+  },
+  "12": {
+   "2d9164/": 58,
+   "d814c/": 247,
+   "549574/rcu_preempt": 247,
+   "d7238/": 1013,
+   "ed5dc/": 898,
+   "451040/": 217,
+   "d6728/init": 60,
+   "6c0c0/work": 58,
+   "2d7764/work": 1,
+   "125a3c/work": 50,
+   "304940/work": 58,
+   "12593c/work": 1,
+   "8a450/": 55,
+   "12de50/work": 10,
+   "3cca80/work": 22,
+   "4141b0/": 30,
+   "3ca8f8/": 4,
+   "4ecdf8/work": 1,
+   "4d9f38/": 1,
+   "3cc5f8/work": 8
+  },
+  "18": {
+   "2d9164/": 57,
+   "d814c/": 227,
+   "549574/rcu_preempt": 227,
+   "d7238/": 962,
+   "ed5dc/": 845,
+   "451040/": 217,
+   "d6728/init": 60,
+   "6c0c0/work": 58,
+   "2d7764/work": 1
+  }
+ },
+ "lost": {
+  "gaps": 0,
+  "late": 0,
+  "underruns": 0
+ }
+}

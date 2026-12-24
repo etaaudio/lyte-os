@@ -126,3 +126,94 @@ the Pi's own reports to the sender leaving. In normal mode those fall together w
 - **Ethernet and timer:** keeping the network chip quiet for 500 ms instead of 50 changed neither (22 and 18), so the guess above, that
   the limit causes them, was wrong. It stays at 50.
 - `core1` in the list counts the interrupts that reach the sound core. It takes the place of `stops`.
+
+## What is left on core 0: Ethernet 22, timer 18 (2026-12-24, emulator only)
+
+Four runs of 10 s each, traced, 44.1 kHz, 20 ms, sends of 0.5 ms, a pretend HAT for a DAC. Interrupts a second on core 0:
+
+| | Ethernet out | Timer |
+|---|---|---|
+| As it is, 10 reports a second to the sender | 10.1 | 23.2 |
+| 1 report a second | 3.2 | 22.8 |
+| Linux's TCP orphan timer off | 10.0 | 22.9 |
+| Both | 3.0 | 23.2 |
+
+- **Ethernet follows the reports the Pi sends.** On the Pi the network chip interrupts whenever everything has been sent (from its
+  driver). 20 reports a second to two paired senders (ETA and BAE on one Mac) and about 2 for checking the cable would make the 22.
+  Whether two senders were paired when 22 was measured isn't written down, so this is likely, not proven.
+- **The timer: two guesses were wrong.** Neither the reports nor the TCP timer cause it. That one goes off 8 times a second, but only
+  when the core is awake anyway.
+- The timer's 23 here is not the Pi's 18: with no watchdog or green light in the emulator, the starter wakes 8 times a second, on the Pi once.
+  Only a trace on the Pi can name the Pi's timers.
+- Idea for Ethernet, not built: clean up after a report when the next one is sent, and let the chip interrupt only when its queue is full.
+
+## The Ethernet test card, before the Pi (2026-12-24)
+
+Branch `test-ethernet`, not for a release. A minute by turns: 30 s as 1.0, 30 s with sent packets collected when the next one goes out; then core 0's timers by name.
+
+- **QEMU's Pi 4** (the Pi's network chip, no USB): Ethernet 15 a second as 1.0, 4 to 5 with the fix, the same 10 or 11 packets sent. At most 1 sent packet waiting, also in a
+  flood and after 6 s of silence. In the second flood Ethernet was 2,457 a second as 1.0 and under 5 with the fix.
+- **Not tested:** a full send queue with the fix on. The emulated chip sends at once, so it never filled.
+- **Failed first:** the wrong driver name, so the fix could not have been switched on; and a flood check that asked for more answers than the emulated Pi can give.
+- **Whole sound**, on the other emulated computer (another network chip, so this tests the timer list and not the fix): 9 of 10 runs whole. One lost 38 packets when
+  sound and network stopped together for about 65 ms. Then 8 runs beside 8 of 1.0's kernel: all 16 whole. One of 1.0's had a stop of about 200 ms before the music.
+  GitHub's computer pausing fits that, but isn't proven.
+- **Only the Pi can show** the real count, and real music with the fix on.
+
+### On the Pi (2026-12-24)
+
+Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes. Raw: [ethernet-pi-raw.json](designs/ethernet-pi-raw.json).
+The first window after each switch is left out.
+
+| Interrupts a second | As 1.0 | With the fix |
+|---|---|---|
+| **Total** | **51** | **21** |
+| Ethernet | 32 | 2 |
+| Timer | 17.5 | 17.5 |
+
+- 6 windows as 1.0 and 4 with the fix, 10 s each. Nothing missing, late or dry. At most 1 sent packet waiting.
+- The card sent 30 packets a second, not the 20 we expected; who the third is wasn't checked. Ethernet follows the packets, so 1.0's total depends on it, the fix's hardly.
+- **Core 0's timer, by name:** the tick 15.8 a second; `rcu_preempt` 4; the starter 1; six others 1 or less each. `tcp_orphan_update` 4 and `vmstat_shepherd` 1 only run
+  when something else has woken the core, which is why turning the first one off changed nothing before.
+- The likely reason for the tick, read in the code and not yet measured: core 0 can't stop its tick while clean-ups (RCU callbacks) wait. The next card, branch
+  `test-timer`, saves those up (`RCU_LAZY`, `rcu_nocbs=0-1`).
+
+### The timer test card, before the Pi (2026-12-24)
+
+Branch `test-timer`, not for a release: the Ethernet fix always on, and the kernel's clean-ups (RCU) at once or saved up, by turns.
+
+- **QEMU's Pi 4:** about 105 interrupts a second at once, 59 saved up. Its timer is far busier than a Pi's.
+- **Whole sound, GitHub,** core 0's clock a second, mean of 10 runs each: 13.8 at once, 8.8 saved up. Total without USB 26 and 21 (no Ethernet fix there: another network chip).
+- **Sound lost:** switching every 10 s, 1 run of 8 (55 packets in 5 s, while saved up); 1.0's kernel beside it 0 of 8. Then 10 runs saved up throughout: 0. At once throughout: 1 of 10 (4 ms).
+  So the clean-ups are not the likely cause.
+- **Not settled:** the test cards' kernel lost sound in 3 of 38 runs, 1.0's in 0 of 18 with this layout. That could be chance, or the list of timers, which only the test cards have.
+- **Not explained:** in the first emulator check both runs, side by side on a busy Mac, sent about 4 of 10 reports fewer in the window after the switch. It didn't come back in 3 later switches.
+
+### The timer test card on the Pi (2026-12-24)
+
+Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes, the Ethernet fix always on. Raw: [timer-pi-raw.json](designs/timer-pi-raw.json).
+The first window after each switch is left out.
+
+| Interrupts a second | Clean-ups at once | Saved up |
+|---|---|---|
+| **Total, mean** | **21.4** | **18.8** |
+| Total, each window | 23, 23, 20, 22, 19 | 19, 25, 17, 18, 16, 18 |
+| Ethernet | 2.0 | 2.0 |
+| Timer | 18.4 | 15.0 |
+
+- Nothing missing, late or dry at the receiver. The Mac itself was busy (load 15 to 24) and noted 5 late sends in ETA; the 20 ms buffer covered them.
+- **A small gain, and not certain:** 2.6 fewer, with one window of 25 among the saved-up ones. The direction is the same as in the emulator.
+- It is less than the 5 hoped for. `rcu_preempt` still goes off about 4 times a second with the clean-ups saved up half of the time, so something still asks for them at once. Not looked into.
+- With both: 51 to about 19. FreeBSD (βETA OS) had 16 at the same settings, on another day.
+
+### 1.1, before the Pi (2026-12-24)
+
+Branch `quieter-core0`: 1.0 with both changes and nothing of the test cards. Not released.
+
+- **Whole sound, GitHub:** 10 of 10 runs, and 10 of 10 of 1.0 beside them. Core 0's clock 9.3 a second against 12.9. The list of timers, which the test cards had and 1.1 has not,
+  may have been what lost sound in 3 of their 38 runs; not proven.
+- **QEMU's Pi 4:** 56 interrupts a second against 114 of 1.0.
+- **A full send queue:** a special build counted the queue as full after every packet. 11,088 answers a second, about 4,560 Ethernet interrupts, reports back after the flood and after
+  5 s of silence. The emulated chip sends at once, so a real queue that stays full is still untested.
+- **Fresh review of the network change:** nothing broken found, from reading only. It needs `BQL` and `CONFIG_PACKET` off; the build now insists.
+- **Failed once:** the figures came too late for the start-up check, with six emulators at once on a busy Mac. Alone, 1.0 and 1.1 both took 21 s. The whole set then passed.
