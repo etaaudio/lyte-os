@@ -1,19 +1,30 @@
-A small system for the Raspberry Pi 4 with one job: ETA in from a direct network cable, bit-perfect out to a USB DAC. It speaks ETA @ETA@.
+**For the HoloAudio Red only, and not yet tried on a real one.** For a Raspberry Pi 4, use [Lyte OS 1.1.0](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.0). This is a home-made beta: HoloAudio didn't make or approve it.
 
-**Download:** `lyte-os-@V@-card.img.xz`. It starts with a 20 ms buffer.
+Lyte OS turns the Red into an ETA receiver: music from ETA on a computer goes over the network, bit-perfect, to the Red's own outputs (I2S, AES, coax, optical). It speaks ETA @ETA@.
 
-**Put it on a card:** use a **spare** SD card, as everything on it is erased. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings. Then plug in the DAC and the network cable, and turn the Pi on.
+**Before you start**
 
-**You need:** a Raspberry Pi 4, a USB DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer.
+- Get a **spare** microSD card: everything on it is erased. Keep the Red's own card safe; putting it back undoes everything.
+- You need a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the same network as the Red.
 
-**New in 1.1:** about 18 interrupts a second while playing, down from 51 with 1.0's way the same morning. Sent network packets are cleared away when the next one goes out, and small clean-ups are saved up and done together. Don't expect it to sound different.
+**Steps**
 
-**Tested by GitHub:** the card starts in an emulator, which has no USB. A build of the same code was tried on one real Pi 4 with one DAC, from a Mac over the cable: 2.5 minutes at 44.1 kHz with nothing missing. A completely full network send queue was only tested in the emulator; normal music doesn't come near it. A Windows PC or another DAC hasn't been tested properly.
+1. Download `lyte-os-red-beta-card.img.xz`. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings.
+2. Turn the Red off and unplug it. Swap the microSD card.
+3. Unplug USB-IN, leave USB-OUT empty, and plug in the network cable.
+4. **Turn the volume right down.** Plug the Red in and turn it on.
+5. Within a minute **Lyte-OS** should show up in ETA. Pair with it, play something, and turn the volume up slowly.
 
-**Going back to 1.0:** write the [1.0.0 card](https://github.com/etaaudio/lyte-os/releases/tag/v1.0.0) to the SD card the same way. Nothing else needs changing.
+**Going back:** turn the Red off, unplug it, and put its own card back in.
 
-**Good to know:** any computer with ETA on the same cable can pair by itself. Buffers of 2 ms and less still have gaps in the music: change the buffer with `b` in `eta-tui`.
+**If it doesn't play,** please send a picture of what ETA shows for Lyte-OS, above all the line with the DAC's name: it says what the Red has on USB and what went wrong. If Lyte-OS never shows up, say so, and whether the network socket's lights are on.
 
-**Unplugging the DAC while it plays:** plug it back in and the music comes back by itself. After a short unplug that takes a few seconds. After a longer one the Pi may restart itself, 9 seconds after the DAC went, and the music may take 20 to 30 seconds to come back. This timing, and the latest repairs for unplugging, were tested on a computer but not yet on a real Pi.
+**Good to know**
+
+- PCM only, no DSD: up to 768 kHz if the Red's own USB part offers it. I2S takes that much; the other outputs stop at 192 kHz.
+- A DAC in the USB-OUT socket can't be chosen yet. That is planned for the next beta.
+- The Red's screen, remote and other music services do nothing while this card is in.
+
+**Tested:** GitHub starts the card in an emulator of a Raspberry Pi 4, without USB. The Red's own USB, network and outputs can only be tested on a real Red.
 
 The Linux kernel in it is GPL-2.0: its source, patches and settings are listed in `NOTICE` at this tag.

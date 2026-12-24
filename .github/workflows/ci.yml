@@ -100,7 +100,7 @@ jobs:
         run: |
           v=$(cat VERSION); [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "VERSION says $v, the tag $GITHUB_REF_NAME"; exit 1; }
           eta=$(cat eta-protocol/VERSION)
-          cd cards; mv lyte-os-card.img "lyte-os-$v-card.img"
+          cd cards; mv lyte-os-card.img lyte-os-red-beta-card.img   # this branch: the HoloAudio Red card
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
           sed "s/@V@/$v/g; s/@ETA@/$eta/g" docs/release-notes.md > notes.md
-          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS $v" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS (red)BETA" --notes-file notes.md
