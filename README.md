@@ -24,10 +24,11 @@ changes, GitHub builds and starts the card with it, and only then moves Lyte OS 
 
 ## The card
 
-There is one card, `lyte-os-card.img`. It makes **138 to 148 interrupts a second** while playing, measured on a real Pi:
+There is one card, `lyte-os-card.img`. It makes **about 42 interrupts a second** while playing, measured on a real Pi:
 
 - It starts with a 20 ms buffer. Choose another, down to 0.5 ms, in `eta-tui` (`b`). At 2 ms and less the music still has gaps.
 - One processor core does nothing but sound and never rests. A second one does everything else.
+- That core also collects the finished sound from the USB chip, once a millisecond, so the chip doesn't have to interrupt.
 - Linux's clock tick, 100 times a second, is off on both cores.
 - The kernel is built by Clang and optimised as one piece (full LTO).
 
@@ -39,8 +40,8 @@ Nobody expects it to sound different: the point is control, few interrupts, and 
 On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable, 2026-12-23.
 Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide, not a promise.
 
-The card is the one called Clang here. The others are the earlier steps, from 0.1.0. It was measured when it still started at 1 ms;
-only that has changed since.
+The card is the one called Collecting here. Clang was the card before it, and the others are the steps from 0.1.0. How the last step was
+chosen, with every reading: `docs/designs/quiet-test.md`.
 
 **Interrupts a second, by source**
 
@@ -52,6 +53,7 @@ only that has changed since.
 | Fast | 500 ms, 4 ms | 110-113 | 100 | 30-33 | **242-249** |
 | Notick | 20 ms, 0.5 ms | 20-21 | 100 | 31-33 | **153-155** |
 | Clang | 20 ms, 0.5 ms | 18-23 | 100 | 20-22 | **140-148** |
+| Collecting | 20 ms, 0.5 ms | 16-20 | 0 | 22 | **39-43** |
 
 The normal card stays at about 223 from 16 ms up, whatever the send cycle. The fast cards keep one core busy all the time,
 which an interrupt count doesn't show.
@@ -63,6 +65,7 @@ which an interrupt count doesn't show.
 | Normal | 40 combinations, 10 to 50 ms | 10 seconds each | 0 |
 | Notick | 20 ms, 0.5 ms | nearly 5 minutes | **0** |
 | Clang | 20 ms, 0.5 ms | 5 minutes | **0** |
+| Collecting | 20 ms, 0.5 ms | 10 minutes | **0** |
 | Fast | 500 ms, 4 ms | 1 minute | 0 |
 | Fast | 2 ms, 0.125 ms | 2 minutes, twice | 0 and 3: the Mac's player fell behind in the second |
 
@@ -70,14 +73,14 @@ which an interrupt count doesn't show.
 
 | What | Result |
 |---|---|
-| Memory in use | 92 MB |
+| Memory in use | 92 to 95 MB |
 | Programs running | 2 |
 | Linux's start to ready | 3.6 seconds |
 | Smallest queue the USB chip played from without running out | 0.5 ms for 10 minutes, with silence; 0.375 ms ran out within 30 seconds |
 | Longest time the Pi was held up in that test | 0.62 ms |
 | Speed correction by ETA at 2 ms, over 2 minutes | average -4.6 ppm, plus or minus 6.2 |
 
-Other sample rates and other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
+At 192 kHz the Collecting card made 40 to 49 interrupts a second in a one-minute count. Other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
 `docs/designs/fast-mode.md`.
 
 ## Get it
