@@ -7,6 +7,8 @@
 #   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac 
 #   ./build.sh usbtest   build/lyte-os-usbtest-card.img: how late the Pi can hand over sound (docs/designs/fast-mode.md, step 2)
 #   ./build.sh emulate   start the result in the emulator and check it
+#   ./build.sh pi2aes    build/lyte-os-pi2aes-card.img: for the Pi2AES HAT, without USB (docs/designs/hat-card.md)
+#   ./build.sh emulate-pi2aes   start that one in the emulator and check it: it has no HAT, so that check must fail
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f eta-protocol/common/eta_proto.h ] || git submodule update --init   # cloned without --recursive
@@ -101,18 +103,20 @@ EOF
     cat <<'EOF'
 pkgs="build-essential bison flex bc git libssl-dev musl-tools linux-libc-dev python3 patch fdisk dosfstools mtools clang lld llvm"
 echo "== Programs"
-OUT=~/out$V SRC=~/linux-clang make="make -s LLVM=1"   # V: "" or "-usbtest"
+OUT=~/out$V SRC=~/linux-clang make="make -s LLVM=1"   # V: "", "-usbtest" or "-pi2aes"
+out=usb card="" patches=$(ls ~/lyte/kernel/*.patch) extra=""
+if [ "$V" = -pi2aes ]; then out=hat card=-DLYTE_HAT patches=$(ls ~/lyte/kernel/*-tick-*.patch) extra=hifiberry-digi-pro SRC=~/linux-pi2aes; fi
 if ! dpkg -s $pkgs >/dev/null 2>&1; then
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
 fi
 mkdir -p ~/out $OUT ~/inc
 # musl has no kernel headers; lend it the system's, after its own.
-ln -sfn /usr/include/linux ~/inc/linux; ln -sfn /usr/include/asm-generic ~/inc/asm-generic
+ln -sfn /usr/include/linux ~/inc/linux; ln -sfn /usr/include/sound ~/inc/sound; ln -sfn /usr/include/asm-generic ~/inc/asm-generic
 ln -sfn /usr/include/aarch64-linux-gnu/asm ~/inc/asm
 flags="-std=c11 -O2 -Wall -Wextra -Werror -static -s -fstack-protector-strong -idirafter $HOME/inc"
-musl-gcc $flags init/starter.c -o $OUT/starter
-if [ "$V" != -usbtest ]; then musl-gcc $flags rx/*.c eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver
+musl-gcc $flags $card init/starter.c -o $OUT/starter
+if [ "$V" != -usbtest ]; then musl-gcc $flags rx/{main,net,eta,$out}.c eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver
 else musl-gcc $flags '-DRX_LABEL="lasted 10 minutes"' usbtest/usbtest.c rx/eta.c rx/net.c eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver; fi
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usb.c -o ~/out/test_usb
 ~/out/test_usb
@@ -120,6 +124,8 @@ gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/t
 ~/out/test_usbfast | tail -1
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbtest.c rx/eta.c rx/net.c eta-protocol/common/eta_{proto,timeline}.c -o ~/out/test_usbtest -lm
 ~/out/test_usbtest
+gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_hat.c -o ~/out/test_hat
+~/out/test_hat
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_starter.c -o ~/out/test_starter
 ~/out/test_starter
 echo "== Kernel source"
@@ -132,29 +138,32 @@ fi
 [ -d $SRC ] || git -C ~/linux worktree add -q --detach $SRC $LINUX
 cd $SRC
 [ "$(git rev-parse HEAD)" = $LINUX ] || git checkout -q -f $LINUX
-git checkout -q -f . && for p in ~/lyte/kernel/*.patch; do patch -p1 --batch --forward <"$p"; done
-grep -q 'imod_interval = 10000000;' drivers/usb/host/xhci-pci.c
+git checkout -q -f . && for p in $patches; do patch -p1 --batch --forward <"$p"; done
+[ $out = hat ] || grep -q 'imod_interval = 10000000;' drivers/usb/host/xhci-pci.c
 echo "== Kernel"
 cp ~/lyte/kernel/initramfs.list . && sed -i "s#^file /init starter#file /init $OUT/starter#; s#^file /receiver receiver#file /receiver $OUT/receiver#" initramfs.list
-$make KCONFIG_ALLCONFIG=$HOME/lyte/kernel/lyte.config allnoconfig
+want=$OUT/wanted.config
+if [ $out = usb ]; then cp ~/lyte/kernel/lyte.config $want
+else { sed '/^# USB$/,/^# Network$/d; /CONFIG_SOUND is/d' ~/lyte/kernel/lyte.config; cat ~/lyte/kernel/hat.config; } >$want; fi
+$make KCONFIG_ALLCONFIG=$want allnoconfig
 bad=0
 while read -r l; do
     case "$l" in
     CONFIG_*) grep -qxF "$l" .config || { echo "not as wanted: $l"; bad=1; } ;;
     '# CONFIG_'*) n=${l#\# }; n=${n%% *}; ! grep -q "^$n=" .config || { echo "came back on: $n"; bad=1; } ;;
     esac
-done <~/lyte/kernel/lyte.config
+done <$want
 [ $bad = 0 ] || exit 1
 export KBUILD_BUILD_USER=lyte KBUILD_BUILD_HOST=lyte KBUILD_BUILD_TIMESTAMP=2026-12-22
-$make -j4 Image broadcom/bcm2711-rpi-4-b.dtb overlays/disable-bt.dtbo overlays/disable-wifi.dtbo
+$make -j4 Image broadcom/bcm2711-rpi-4-b.dtb overlays/disable-bt.dtbo overlays/disable-wifi.dtbo ${extra:+overlays/$extra.dtbo}
 rm -rf $OUT/sdcard && mkdir -p $OUT/sdcard/overlays
 cp arch/arm64/boot/Image $OUT/sdcard/lyte.img
 cp arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb $OUT/sdcard/
-cp arch/arm64/boot/dts/overlays/disable-{bt,wifi}.dtbo $OUT/sdcard/overlays/
+o=arch/arm64/boot/dts/overlays
+cp $o/disable-{bt,wifi}.dtbo ${extra:+$o/$extra.dtbo} $OUT/sdcard/overlays/
 cp .config $OUT/kernel.config
 # The Pi's start-up software applies the overlays; the emulator has none, so join them here.
-o=arch/arm64/boot/dts/overlays
-scripts/dtc/fdtoverlay -i arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb -o $OUT/emulate.dtb $o/disable-bt.dtbo $o/disable-wifi.dtbo
+scripts/dtc/fdtoverlay -i arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb -o $OUT/emulate.dtb $o/disable-bt.dtbo $o/disable-wifi.dtbo ${extra:+$o/$extra.dtbo}
 musl-gcc $flags ~/lyte/tests/tick.c -o $OUT/tick   # for tick()
 echo "file /init $OUT/tick 755 0 0" >$OUT/tick.list
 usr/gen_init_cpio $OUT/tick.list >$OUT/tick.cpio
@@ -178,7 +187,8 @@ build() {
     say "SD card files"
     local at=build${V:+/${V#-}} img=lyte-os$V-card.img line
     line=$(cat boot/lyte.txt)
-    [ -z "$V" ] || line="$line lyte.test=usb"
+    [ "$V" != -usbtest ] || line="$line lyte.test=usb"
+    [ "$V" != -pi2aes ] || line=$(sed 's/name=Lyte-OS/name=Lyte-Pi2AES/; s/ usbcore[^ ]*//' boot/lyte.txt)
     rm -rf $at/sdcard && mkdir -p $at/sdcard
     vm sh -c 'tar cf - -C ~/out'$V'/sdcard .' | tar xf - -C $at/sdcard
     vm sh -c 'cat ~/out'$V'/kernel.config' >$at/kernel.config
@@ -186,6 +196,8 @@ build() {
     vm sh -c 'cat ~/out'$V'/tick.cpio' >$at/tick.cpio
     cp work/downloads/firmware/* boot/config.txt $at/sdcard/
     echo "$line" >$at/sdcard/lyte.txt
+    # The HAT may name an overlay itself; ours is the one that counts.
+    [ "$V" != -pi2aes ] || printf 'force_eeprom_read=0\ndtoverlay=hifiberry-digi-pro\n' >>$at/sdcard/config.txt
     # The same files as one card image: a 63 MB FAT32 partition, starting 1 MB in.
     tar cf - $TAR -C $at/sdcard . | vm sh -c 'set -e; export PATH=$PATH:/usr/sbin
         rm -rf ~/card ~/card.img; mkdir ~/card; tar xf - -C ~/card; truncate -s 64M ~/card.img
@@ -199,12 +211,12 @@ build() {
 
 # QEMU's Pi 4 has no USB chip: that check must fail, everything else must work.
 emulate_one() {   # $1 = lyte.test value, $2 = seconds, $3... = texts that must appear
-    local test="$1" log="build/emulate-$1.log" t="$2" pid miss=0 edit="" net="-nic none"; shift 2
+    local test="$1" at=build${V:+/${V#-}} log="build/emulate-$1$V.log" t="$2" pid miss=0 edit="" net="-nic none"; shift 2
     [ "$test" != normal ] || net="-nic socket,udp=127.0.0.1:47201,localaddr=127.0.0.1:47202"
     [ "$test" != spoiled ] || edit='s/maxcpus=2//; s/buffer_ms=20/buffer_ms=0.4/' 
     rm -f "$log"
-    qemu-system-aarch64 -M raspi4b -kernel build/sdcard/lyte.img -dtb build/emulate.dtb \
-        -append "$(sed "$edit" boot/lyte.txt) lyte.test=$test" \
+    qemu-system-aarch64 -M raspi4b -kernel $at/sdcard/lyte.img -dtb $at/emulate.dtb \
+        -append "$(sed "$edit" $at/sdcard/lyte.txt) lyte.test=$test" \
         $net -display none -monitor none -serial "file:$log" 2>"$log.err" & pid=$!
     sleep $((t * ${SLOW:-1})); kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
     for want in "$@"; do grep -qE "$want" "$log" || { echo "MISSING in $log: $want"; miss=1; }; done
@@ -248,5 +260,7 @@ test) run_tests ;;
 play) play ;;
 mac) get_sender; tests/mac.sh build/eta-sender ;;
 emulate) emulate ;;
-*) die "use: ./build.sh [test|play|mac|emulate|usbtest]" ;;
+pi2aes) V=-pi2aes; build ;;
+emulate-pi2aes) V=-pi2aes; emulate_one hat 30 'ok two cores' 'ok network port' 'FAIL HAT' 'no HAT: the Pi2AES was not found' 'programs running: 2' 'interrupts: [0-9]+ a second' ;;
+*) die "use: ./build.sh [test|play|mac|emulate|usbtest|pi2aes|emulate-pi2aes]" ;;
 esac

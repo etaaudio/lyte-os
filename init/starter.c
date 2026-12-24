@@ -101,11 +101,21 @@ static bool network_up(void)
     return ok;
 }
 
+#ifdef LYTE_HAT   /* the Pi2AES card: no USB, but one sound device, there from the start */
+#define DAC_FILES "/dev/snd/pcmC0D0p"
+#define DAC_UP DAC_FILES
+#define DAC_WHAT "HAT"
+#else
+#define DAC_FILES "/dev/bus/usb/*/*"
+#define DAC_UP "/sys/bus/usb/devices/usb1"
+#define DAC_WHAT "USB chip"
+#endif
+
 /* A DAC plugged in later gets a new file that belongs to us: hand it over. */
-static void give_usb(void)
+static void give_dac(void)
 {
     glob_t g;
-    if (!glob("/dev/bus/usb/*/*", 0, NULL, &g))
+    if (!glob(DAC_FILES, 0, NULL, &g))
         for (size_t i = 0; i < g.gl_pathc; i++) {
             struct stat st;
             if (!stat(g.gl_pathv[i], &st) && st.st_uid != RX_USER && chown(g.gl_pathv[i], RX_USER, RX_USER))
@@ -269,9 +279,9 @@ int main(void)
 
     if (wait_for("/sys/class/net/eth0") && network_up()) say("ok network port");
     else { say("FAIL network port"); ok = false; }
-    if (wait_for("/sys/bus/usb/devices/usb1")) say("ok USB chip");
-    else { say("FAIL USB chip"); ok = false; }
-    give_usb();
+    if (wait_for(DAC_UP)) say("ok " DAC_WHAT);
+    else { say("FAIL " DAC_WHAT); ok = false; }
+    give_dac();
 
     if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
     pid_t rx = -1;
@@ -283,11 +293,11 @@ int main(void)
     bool hub = false;
     for (;;) {
         double t = now_s();
-        if (!good) give_usb();   /* the DAC may have just come up: don't keep it waiting */
+        if (!good) give_dac();   /* the DAC may have just come up: don't keep it waiting */
         if (t - fed >= 0.9) {   /* once a second, also while the light blinks faster */
             fed = t;
             if (dog >= 0 && write(dog, "", 1) != 1) say("could not feed the watchdog");
-            give_usb();
+            give_dac();
             if (!access("/sys/bus/usb/devices/1-1", F_OK)) { hub = true; chip = 0; }
             else if (hub && ++chip == USB_GONE_S) {   /* nothing on USB can come back until the Pi starts again */
                 say("USB chip stopped: starting again");
