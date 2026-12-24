@@ -10,3 +10,6 @@ Lyte OS contains, or is built from:
 - ETA, MIT, Copyright (c) 2026 etaaudio: https://github.com/etaaudio/eta-protocol at the commit that
   eta-protocol/ links to.
 - musl C library, MIT. https://musl.libc.org
+- ZeeFlow, MIT, Copyright (c) 2026 the ZeeFlow authors: the HoloAudio Red's settings in boot/config.txt and kernel/lyte.config, and the
+  number of its converter. https://github.com/Comzee/ZeeFlow at 5c387857, target/image/boards/cm4-holo-red and
+  target/kernel/fragments/board-cm4.cfg. Its licence has the same text as LICENSE here.

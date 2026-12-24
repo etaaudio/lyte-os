@@ -151,15 +151,23 @@ static int f_ioctl(int fd, unsigned long req, ...)
     assert(!"unexpected ioctl");
     return -1;
 }
-static int f_open(const char *path, int flags) { (void)flags; return unplugged || strcmp(path, "/dev/bus/usb/001/003") ? -1 : 77; }
+static bool red;     /* a second one on USB: the HoloAudio Red's own */
+static char last;    /* which was opened last */
+static int f_open(const char *path, int flags)
+{
+    (void)flags;
+    if (unplugged || (strcmp(path, "/dev/bus/usb/001/003") && (!red || strcmp(path, "/dev/bus/usb/001/004")))) return -1;
+    last = path[strlen(path) - 1];
+    return 77;
+}
 static int f_close(int fd) { assert(fd == 77); nq = 0; return 0; }
-static ssize_t f_read(int fd, void *b, size_t n) { assert(fd == 77 && n >= desc_n); memcpy(b, desc, desc_n); return (ssize_t)desc_n; }
+static ssize_t f_read(int fd, void *b, size_t n) { assert(fd == 77 && n >= desc_n); memcpy(b, desc, desc_n); if (last == '4') memcpy((uint8_t *)b + 8, "\x2a\x15\xc0\x87", 4); return (ssize_t)desc_n; }
 static void *f_mmap(void *a, size_t n, int pr, int fl, int fd, off_t o) { (void)a; (void)pr; (void)fl; (void)fd; (void)o; return calloc(1, n); }
 static int f_munmap(void *p, size_t n) { (void)n; free(p); return 0; }
 static int f_glob(glob_t *g)
 {
-    static char *v[] = { "/dev/bus/usb/001/001", "/dev/bus/usb/001/003" };
-    g->gl_pathc = 2;
+    static char *v[] = { "/dev/bus/usb/001/001", "/dev/bus/usb/001/003", "/dev/bus/usb/001/004" };
+    g->gl_pathc = red ? 3 : 2;
     g->gl_pathv = v;
     return 0;
 }
@@ -302,6 +310,12 @@ int main(void)
         assert(pin == 2 ? usb_start(4, 44100) && rate_now == 44100 : !!strstr(usb_why(), "which clock"));
     }
     pin = -1;
+
+    fresh();
+    red = true;   /* its own comes first, though it is last in the list */
+    assert(usb_open() && last == '4' && !strcmp(usb_name(), "USB DAC [1234:5678 152a:87c0]"));
+    usb_close();
+    red = false;
 
     fresh();
     desc_n = 18;   /* on USB, but not a DAC: the sender is told what it is */

@@ -2,9 +2,13 @@ arm_64bit=1
 kernel=lyte.img
 cmdline=lyte.txt
 enable_uart=1
+# The HoloAudio Red: its own USB, and its lights the right way round (from ZeeFlow, see NOTICE). Before the overlays: these are for the board itself.
+[cm4]
+otg_mode=1
+dtparam=act_led_trigger=none
+dtparam=act_led_activelow=on
+dtparam=pwr_led_activelow=off
+[all]
 dtoverlay=disable-bt
 dtoverlay=disable-wifi
 disable_splash=1
-[cm4]
-otg_mode=1
-[all]

@@ -1,6 +1,7 @@
 # A card for the HoloAudio Red
 
-Status: a test card, written 2026-12-24. Nobody here has a Red, and nothing has run on one.
+Status: a test card, written 2026-12-24. Nobody here has a Red, and Lyte OS has not run on one. The board's settings are from ZeeFlow
+(https://github.com/Comzee/ZeeFlow), whose author tried them on a real Red.
 
 The Red is a Compute Module 4 (CM4) whose own USB goes to a USB processor and then a USB DDC: I2S, AES, coax and optical out. To Lyte OS that
 is a USB DAC, so the receiver stays the same. The card starts a Raspberry Pi 4 as well.
@@ -24,5 +25,5 @@ Only a Red can show:
 - whether the DDC describes itself as Lyte OS expects (USB Audio 2, high speed, with feedback);
 - its network port. The driver is the Pi 4's.
 
-With two DACs on USB (the DDC, and one on USB-OUT) the first that fits is taken. Once its number is known, the DDC can be preferred.
+With two DACs on USB (the DDC, and one on USB-OUT) the DDC, 152a:87c0, is taken first.
 If the controller doesn't start, the next try is the older one, `dwc2`.

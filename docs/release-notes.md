@@ -22,9 +22,11 @@ Lyte OS turns the Red into an ETA receiver: music from ETA on a computer goes ov
 **Good to know**
 
 - PCM only, no DSD: up to 768 kHz if the Red's own USB part offers it. I2S takes that much; the other outputs stop at 192 kHz.
-- A DAC in the USB-OUT socket can't be chosen yet. That is planned for the next beta.
+- Leave USB-OUT empty: Lyte OS plays to the Red's own outputs, and a DAC in that socket can't be chosen yet. That is planned for the next beta.
 - The Red's screen, remote and other music services do nothing while this card is in.
 
-**Tested:** GitHub starts the card in an emulator of a Raspberry Pi 4, without USB. The Red's own USB, network and outputs can only be tested on a real Red.
+**Thanks to [ZeeFlow](https://github.com/Comzee/ZeeFlow)** (MIT), whose settings for the Red, tried by its author on a real one, are used here.
+
+**Tested:** GitHub starts the card in an emulator of a Raspberry Pi 4, without USB. Lyte OS itself has not run on a Red: its USB, network and outputs can only be tested on a real one.
 
 The Linux kernel in it is GPL-2.0: its source, patches and settings are listed in `NOTICE` at this tag.

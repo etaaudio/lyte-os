@@ -321,6 +321,7 @@ static bool take(const char *path)
 }
 
 static char seen[40];   /* everything on USB but hubs, as maker:product */
+static const char *own;  /* the HoloAudio Red's own converter: it comes before a DAC in its USB-OUT socket */
 static void note(const char *path)
 {
     static uint8_t b[16384];
@@ -330,6 +331,7 @@ static void note(const char *path)
     close(fd);
     size_t k = strlen(seen);
     if (n >= 18 && b[4] != 9) snprintf(seen + k, sizeof seen - k, "%s%02x%02x:%02x%02x", k ? " " : "", b[9], b[8], b[11], b[10]);
+    if (n >= 18 && !memcmp(b + 8, "\x2a\x15\xc0\x87", 4)) own = path;   /* 152a:87c0 */
 }
 
 bool usb_open(void)
@@ -341,8 +343,10 @@ bool usb_open(void)
     snprintf(u.why, sizeof u.why, "no DAC: %s%s%s", stopped ? "USB chip stopped" : access("/sys/bus/usb/devices/usb1", F_OK) ? "USB did not start" : "nothing on USB",
              u.lost[0] ? "; " : "", u.lost);
     seen[0] = 0;
+    own = NULL;
     if (!glob("/dev/bus/usb/*/*", 0, NULL, &g)) {
         for (size_t i = 0; i < g.gl_pathc; i++) note(g.gl_pathv[i]);
+        if (own) ok = take(own);
         for (size_t i = 0; i < g.gl_pathc && !ok; i++) ok = take(g.gl_pathv[i]);
     }
     globfree(&g);
