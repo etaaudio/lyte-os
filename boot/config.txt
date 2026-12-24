@@ -5,3 +5,6 @@ enable_uart=1
 dtoverlay=disable-bt
 dtoverlay=disable-wifi
 disable_splash=1
+[cm4]
+otg_mode=1
+[all]

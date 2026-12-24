@@ -271,7 +271,7 @@ int main(void)
     usb_format f[30];
     for (picky = 2; picky >= 0; picky--) {
         if (picky < 2) fresh();
-        assert(usb_open() && !strcmp(usb_name(), "USB DAC") && !*usb_why() && usb_formats(f, 30) == 8);
+        assert(usb_open() && !strcmp(usb_name(), "USB DAC [1234:5678]") && !*usb_why() && usb_formats(f, 30) == 8);
         if (picky) assert(usb_start(4, 44100) && rate_now == 44100);
     }
     picky = 0;
@@ -302,6 +302,10 @@ int main(void)
         assert(pin == 2 ? usb_start(4, 44100) && rate_now == 44100 : !!strstr(usb_why(), "which clock"));
     }
     pin = -1;
+
+    fresh();
+    desc_n = 18;   /* on USB, but not a DAC: the sender is told what it is */
+    assert(!usb_open() && !strncmp(usb_why(), "[1234:5678] no DAC: ", 20));
 
     for (size_t n = 0; n < sizeof good; n++) {   /* cut short */
         fresh();

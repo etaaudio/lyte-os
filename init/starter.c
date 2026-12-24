@@ -299,7 +299,11 @@ int main(void)
 
     if (wait_for("/sys/class/net/eth0") && network_up()) say("ok network port");
     else { say("FAIL network port"); ok = false; }
-    if (wait_for("/sys/bus/usb/devices/usb1")) say("ok USB chip");
+    bool usb = wait_for("/sys/bus/usb/devices/usb1");
+    /* The Pi 4's USB chip is on its PCI bus. On other boards 1-1 may be the DAC itself: gone is then no reason to start again. */
+    bool pi4 = !access("/sys/bus/pci/devices/0000:01:00.0", F_OK);
+    if (slurp("/proc/device-tree/model", b, sizeof b)) say("%s, USB %s", b, pi4 ? "on PCI" : "built in");
+    if (usb) say("ok USB chip");
     else { say("FAIL USB chip"); ok = false; }
     give_usb();
     if (strstr(line, "lyte.test=quiet") && !go(0)) say("FAIL test: could not change the settings");
@@ -317,7 +321,7 @@ int main(void)
             fed = t;
             if (dog >= 0 && write(dog, "", 1) != 1) say("could not feed the watchdog");
             give_usb();
-            bool hub = !access("/sys/bus/usb/devices/1-1", F_OK);
+            bool hub = pi4 && !access("/sys/bus/usb/devices/1-1", F_OK);
             if (usb_gone(hub, false, t)) {   /* nothing on USB can come back until the Pi starts again */
                 say("USB chip stopped: starting again");
                 reboot(RB_AUTOBOOT);

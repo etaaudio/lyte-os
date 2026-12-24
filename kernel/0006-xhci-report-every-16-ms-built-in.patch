@@ -1,0 +1,13 @@
+As 0001, for the USB controller built into the BCM2711, which a Compute Module 4 uses.
+
+--- a/drivers/usb/host/xhci-plat.c
++++ b/drivers/usb/host/xhci-plat.c
+@@ -251,7 +251,7 @@
+ 	xhci->main_hcd = hcd;
+ 
+ 	/* imod_interval is the interrupt moderation value in nanoseconds. */
+-	xhci->imod_interval = 40000;
++	xhci->imod_interval = 16000000;
+ 
+ 	/* Iterate over all parent nodes for finding quirks */
+ 	for (tmpdev = &pdev->dev; tmpdev; tmpdev = tmpdev->parent) {

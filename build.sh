@@ -134,7 +134,7 @@ fi
 cd $SRC
 [ "$(git rev-parse HEAD)" = $LINUX ] || git checkout -q -f $LINUX
 git checkout -q -f . && for p in ~/lyte/kernel/*.patch; do patch -p1 --batch --forward <"$p"; done
-grep -q 'imod_interval = 16000000;' drivers/usb/host/xhci-pci.c
+grep -q 'imod_interval = 16000000;' drivers/usb/host/xhci-pci.c && grep -q 'imod_interval = 16000000;' drivers/usb/host/xhci-plat.c
 echo "== Kernel"
 cp ~/lyte/kernel/initramfs.list . && sed -i "s#^file /init starter#file /init $OUT/starter#; s#^file /receiver receiver#file /receiver $OUT/receiver#" initramfs.list
 $make KCONFIG_ALLCONFIG=$HOME/lyte/kernel/lyte.config allnoconfig
@@ -147,10 +147,10 @@ while read -r l; do
 done <~/lyte/kernel/lyte.config
 [ $bad = 0 ] || exit 1
 export KBUILD_BUILD_USER=lyte KBUILD_BUILD_HOST=lyte KBUILD_BUILD_TIMESTAMP=2026-12-22
-$make -j4 Image broadcom/bcm2711-rpi-4-b.dtb overlays/disable-bt.dtbo overlays/disable-wifi.dtbo
+$make -j4 Image broadcom/bcm2711-rpi-{4-b,cm4}.dtb overlays/disable-bt.dtbo overlays/disable-wifi.dtbo
 rm -rf $OUT/sdcard && mkdir -p $OUT/sdcard/overlays
 cp arch/arm64/boot/Image $OUT/sdcard/lyte.img
-cp arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb $OUT/sdcard/
+cp arch/arm64/boot/dts/broadcom/bcm2711-rpi-{4-b,cm4}.dtb $OUT/sdcard/
 cp arch/arm64/boot/dts/overlays/disable-{bt,wifi}.dtbo $OUT/sdcard/overlays/
 cp .config $OUT/kernel.config
 # The Pi's start-up software applies the overlays; the emulator has none, so join them here.

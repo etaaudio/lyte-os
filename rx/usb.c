@@ -320,16 +320,39 @@ static bool take(const char *path)
     return true;
 }
 
+static char seen[40];   /* everything on USB but hubs, as maker:product */
+static void note(const char *path)
+{
+    static uint8_t b[16384];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    ssize_t n = read(fd, b, sizeof b);
+    close(fd);
+    size_t k = strlen(seen);
+    if (n >= 18 && b[4] != 9) snprintf(seen + k, sizeof seen - k, "%s%02x%02x:%02x%02x", k ? " " : "", b[9], b[8], b[11], b[10]);
+}
+
 bool usb_open(void)
 {
     glob_t g;
     bool ok = false;
-    /* The Pi 4 has a hub of its own on its USB chip. If that is gone too, the chip has stopped. */
-    snprintf(u.why, sizeof u.why, "no DAC: %s%s%s", !u.lost[0] || !access("/sys/bus/usb/devices/1-1", F_OK) ? "nothing on USB" : "USB chip stopped",
+    /* The Pi 4 has a USB chip on its PCI bus, with a hub of its own. If that is gone too, the chip has stopped. Other boards have neither. */
+    bool stopped = u.lost[0] && !access("/sys/bus/pci/devices/0000:01:00.0", F_OK) && access("/sys/bus/usb/devices/1-1", F_OK);
+    snprintf(u.why, sizeof u.why, "no DAC: %s%s%s", stopped ? "USB chip stopped" : access("/sys/bus/usb/devices/usb1", F_OK) ? "USB did not start" : "nothing on USB",
              u.lost[0] ? "; " : "", u.lost);
-    if (!glob("/dev/bus/usb/*/*", 0, NULL, &g))
+    seen[0] = 0;
+    if (!glob("/dev/bus/usb/*/*", 0, NULL, &g)) {
+        for (size_t i = 0; i < g.gl_pathc; i++) note(g.gl_pathv[i]);
         for (size_t i = 0; i < g.gl_pathc && !ok; i++) ok = take(g.gl_pathv[i]);
+    }
     globfree(&g);
+    if (seen[0]) {   /* the sender shows it: nobody here has every DAC */
+        char *at = ok ? u.name : u.why, was[96];
+        size_t cap = ok ? sizeof u.name : sizeof u.why;
+        snprintf(was, sizeof was, "%s", at);
+        if (ok) snprintf(at, cap, "%.22s [%s]", was, seen);
+        else snprintf(at, cap, "[%s] %.50s", seen, was);
+    }
     return ok;
 }
 
