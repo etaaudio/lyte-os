@@ -64,6 +64,19 @@ any size the answer is UNSURE, and that size has to be run again. Memory is show
   go into the main card. **Passed on 2026-12-23** over the cable at 44.1 kHz: 10 minutes in one stream, 0 missing, 0 dry, 0 late,
   39 to 42 interrupts a second. At 192 kHz: 44 on average, counted for a minute (`docs/data/play-pi-cable-2026-12-23.txt`).
   Four short windows can't show a fault that comes once in ten minutes.
+- **Unplugging the DAC**, found on 2026-12-23 after the ten minutes: the owner pulled it out and it didn't come back as it should.
+  ETA heard nothing from the Pi for over half a second both times, and the second time the receiver had been started again.
+  - One cause was found on an emulated USB chip (`tests/unplug/`), and is mended. When a port reports a change, Linux's driver lets go of its
+    lock for a moment. The sound core could then handle the same report again; driver and chip no longer agreed, and USB stopped.
+    DAC straight on the chip: 7 of 11 runs froze before, none of 4 since (12 of 12 unplugs came back).
+  - Behind a hub, as inside a Pi 4, the old version did not freeze in the emulator (2 runs, 6 unplugs). **So this isn't proven to be
+    what happened on the Pi.**
+  - Also changed: the chip may answer at once, not only every 16 ms, when a transfer is cancelled. Letting go was faster in most runs.
+  - A recording on the Pi, still with the old version: after a short unplug music came back in 3 s. After a longer one the receiver hung
+    and was stopped, and 15 s after the loss the Pi restarted; music after 27 s. 15 s is Linux's 5 s of waiting for a chip that doesn't
+    answer, plus our 10. So **the chip, or its answer, gets lost when transfers are cancelled**: that fits, but isn't proven. The owner
+    accepts a restart, 9 s after the loss: it now counts from there.
+  - "DAC lost" now says how many ms letting go took, so the Pi can tell. Unplugging belongs in every card's test from now on.
 - Then: which core handles the interrupts that are left. That is a separate change, tested the same way.
 
 ## Limits

@@ -4,8 +4,8 @@ A small operating system for the Raspberry Pi 4 with one job: take ETA audio fro
 it bit-perfect on a USB DAC. It is a cut-down Linux kernel and two small programs, runs from memory, and never
 writes to its SD card.
 
-**Status (2026-12-23):** early and experimental. It plays 44.1 kHz music from a Mac with ETA on a real Pi 4 with one USB
-DAC. A Windows PC and other DACs haven't been tested properly yet.
+**Status (2026-12-23):** 1.0. It played 44.1 and 192 kHz music from a Mac with ETA on a real Pi 4 with one USB DAC. A Windows PC
+and other DACs haven't been tested properly yet. If the DAC is unplugged for long, the Pi may restart itself.
 
 ## The ETA system
 
@@ -20,7 +20,7 @@ changes, GitHub builds and starts the card with it, and only then moves Lyte OS 
 | Network | [The ETA protocol](https://github.com/etaaudio/eta-protocol/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
 | Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
 | Receive, a whole system | [ODE](https://github.com/etaaudio/open-design-endpoint-gentoo) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
-| Receive, ETA only | **Lyte OS** (this one, experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
+| Receive, ETA only | **Lyte OS** (this one) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
 
 ## The card
 

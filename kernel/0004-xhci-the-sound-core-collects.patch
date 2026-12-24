@@ -1,12 +1,43 @@
 --- a/drivers/usb/host/xhci-ring.c
 +++ b/drivers/usb/host/xhci-ring.c
-@@ -3314,6 +3314,27 @@
+@@ -3227,6 +3227,7 @@
+  * Handle all OS-owned events on an interrupter event ring. It may drop
+  * and reacquire xhci->lock between event processing.
+  */
++static bool lyte_busy;	/* under xhci->lock */
+ static int xhci_handle_events(struct xhci_hcd *xhci, struct xhci_interrupter *ir,
+ 			      bool skip_events)
+ {
+@@ -3252,6 +3253,12 @@
+ 		return -ENODEV;
+ 	}
+ 
++	/* Lyte OS: a port's event lets go of the lock for a moment. The other core must not handle it again then: we and the chip
++	 * would no longer agree on what has been handled, and USB would stop. Whoever is at it takes the rest too. */
++	if (lyte_busy)
++		return 0;
++	lyte_busy = true;
++
+ 	/* Process all OS owned event TRBs on this event ring */
+ 	while (unhandled_event_trb(ir->event_ring)) {
+ 		if (!skip_events)
+@@ -3276,6 +3283,7 @@
+ 		if (err)
+ 			break;
+ 	}
++	lyte_busy = false;
+ 
+ 	xhci_update_erst_dequeue(xhci, ir, true);
+ 
+@@ -3314,6 +3322,33 @@
  }
  
  /*
 + * Lyte OS: the core that plays never sleeps and reads `lyte` all the time. Once a millisecond that also takes in what the chip
 + * has finished, in place of the interrupt. Nobody reading for 50 ms: new transfers interrupt again. Everything else always does.
 + */
++bool lyte_prompt;	/* the chip may interrupt at once: only for what isn't sound, such as a cancelled transfer. With 16 ms
++			 * for each, letting go of a DAC that was pulled out took seconds */
 +static u64 lyte_polled, lyte_marked;	/* marked: when a transfer was last told not to interrupt; collect for a second after */
 +void lyte_poll(struct xhci_hcd *xhci)
 +{
@@ -18,6 +49,10 @@
 +	WRITE_ONCE(lyte_polled, now);
 +	local_bh_disable();	/* the finished transfers are handed over at its end, on this core */
 +	spin_lock_irqsave(&xhci->lock, flags);
++	if (!READ_ONCE(lyte_report) && !lyte_prompt) {
++		xhci_set_interrupter_moderation(xhci->interrupters[0], 40000);	/* Linux's own value */
++		lyte_prompt = true;
++	}
 +	if (unhandled_event_trb(xhci->interrupters[0]->event_ring))
 +		xhci_handle_events(xhci, xhci->interrupters[0], false);
 +	spin_unlock_irqrestore(&xhci->lock, flags);
@@ -28,7 +63,7 @@
   * xHCI spec says we can get an interrupt, and if the HC has an error condition,
   * we might get bad data out of the event ring.  Section 4.10.2.7 has a list of
   * indicators of an event TRB error, but we check the status *first* to be safe.
-@@ -4247,6 +4268,11 @@
+@@ -4247,6 +4282,11 @@
  {
  	if (xhci->hci_version < 0x100)
  		return false;
@@ -42,7 +77,7 @@
  		return false;
 --- a/drivers/usb/host/xhci.c
 +++ b/drivers/usb/host/xhci.c
-@@ -54,12 +54,31 @@
+@@ -54,12 +54,32 @@
  
  	if (!x)
  		return -ENODEV;
@@ -65,6 +100,7 @@
 +		return err;
 +	spin_lock_irqsave(&x->lock, flags);
 +	xhci_set_interrupter_moderation(x->interrupters[0], lyte_report * NSEC_PER_MSEC);
++	lyte_prompt = false;
 +	spin_unlock_irqrestore(&x->lock, flags);
 +	return 0;
 +}
@@ -76,12 +112,13 @@
  	trace_xhci_portsc_writel(port, val);
 --- a/drivers/usb/host/xhci.h
 +++ b/drivers/usb/host/xhci.h
-@@ -1868,7 +1868,8 @@
+@@ -1868,7 +1868,9 @@
  int xhci_start(struct xhci_hcd *xhci);
  int xhci_reset(struct xhci_hcd *xhci, u64 timeout_us);
  int xhci_run(struct usb_hcd *hcd);
 -extern unsigned int lyte_ran_dry;
 +extern unsigned int lyte_ran_dry, lyte_report;
++extern bool lyte_prompt;
 +void lyte_poll(struct xhci_hcd *xhci);
  int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks);
  void xhci_shutdown(struct usb_hcd *hcd);

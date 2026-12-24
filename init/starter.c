@@ -22,7 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 10 };
+enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 9 };
 
 static double now_s(void)   /* since power-on, as far as Linux knows */
 {
@@ -254,6 +254,16 @@ static pid_t start_receiver(int *alive)
     return pid;
 }
 
+/* Has the USB chip stopped for good? Its own hub (1-1) is gone, and USB_GONE_S have passed since the receiver last reported with the
+ * hub there. The receiver goes quiet at once when the DAC goes, the hub only 5 s later, when Linux gives up on the chip. */
+static bool usb_gone(bool hub, bool report, double t)
+{
+    static bool was;   /* never on a computer without one */
+    static double fine;
+    if (hub && (report || !was)) { was = true; fine = t; }
+    return was && !hub && t - fine >= USB_GONE_S;
+}
+
 int main(void)
 {
     if (getpid() != 1) { fprintf(stderr, "starter: only runs as the first program\n"); return 2; }
@@ -300,8 +310,6 @@ int main(void)
     bool seen = false, good = false, on = false;   /* good: the receiver has the DAC playing */
     double heard = 0, retry = 0, fed = -1, count_from = 0, ready = 0;   /* ready: when the DAC first played */
     bool log = true;
-    int chip = 0;   /* chip: seconds since the USB chip's own hub went away; 0: it never was there, or is */
-    bool hub = false;
     for (;;) {
         double t = now_s();
         if (!good) give_usb();   /* the DAC may have just come up: don't keep it waiting */
@@ -309,8 +317,8 @@ int main(void)
             fed = t;
             if (dog >= 0 && write(dog, "", 1) != 1) say("could not feed the watchdog");
             give_usb();
-            if (!access("/sys/bus/usb/devices/1-1", F_OK)) { hub = true; chip = 0; }
-            else if (hub && ++chip == USB_GONE_S) {   /* nothing on USB can come back until the Pi starts again */
+            bool hub = !access("/sys/bus/usb/devices/1-1", F_OK);
+            if (usb_gone(hub, false, t)) {   /* nothing on USB can come back until the Pi starts again */
                 say("USB chip stopped: starting again");
                 reboot(RB_AUTOBOOT);
             }
@@ -334,6 +342,7 @@ int main(void)
                 if (n > 0) {
                     bool g = beat[n - 1] == 'd';
                     heard = t;
+                    usb_gone(hub, true, t);
                     if (!seen || g != good) {
                         say("%s, programs running: %d", !ok ? "NOT READY, see FAIL above" : g ? "READY" : "NOT READY, no working DAC", programs());
                         interrupts(1, (char[8]){ 0 }, 8);   /* count from here */
