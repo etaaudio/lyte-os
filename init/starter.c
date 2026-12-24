@@ -233,6 +233,71 @@ static void report(double seconds, double ready, pid_t rx, bool log)
     say("memory: %.1f MB used of %.0f MB; starter %ld kB, receiver %ld kB", used, (double)all / 1024, kb("/proc/self/status", "VmRSS:"), kb(p, "VmRSS:"));
 }
 
+/* The Ethernet test card (lyte.test=ethernet), while music plays: three windows of COUNT_S with the network driver as in 1.0, three with its fix
+ * (kernel/0005), then the timers that went off on core 0 in that minute, a page each LIST_S. Then again. The fix is never on for longer
+ * than that. tests/ethernet.py reads it. */
+enum { LIST_S = 2, STEPS = 6, TIMERS = 97 };
+static int step = -1;   /* -1: not this card */
+#define FIX "/sys/module/genet/parameters/lyte_tx"
+#define HELD "/sys/module/genet/parameters/lyte_held"
+
+static int timers(char name[TIMERS][32], unsigned n[TIMERS])
+{
+    static char b[8192];
+    char *save, *l;
+    int k = 0;
+    if (!slurp("/proc/lyte_timers", b, sizeof b)) return 0;
+    for (l = strtok_r(b, "\n", &save); l && k < TIMERS; l = strtok_r(NULL, "\n", &save)) {
+        char at[17], who[17] = "";
+        if (sscanf(l, "%16s %u %16[^\n]", at, &n[k], who) < 2) continue;
+        for (char *c = who; *c; c++) if (strchr(" :,", *c)) *c = '-';
+        snprintf(name[k++], 32, "%.8s/%s", at, who);
+    }
+    return k;
+}
+
+static void ethernet(double seconds)
+{
+    static char name[TIMERS][32];
+    static unsigned was[TIMERS], now[TIMERS];
+    static unsigned long long sent;
+    static int listed, all, page;
+    char t[160], top[65], held[16] = "", b[32] = "";
+    int k;
+    if (step < STEPS) {
+        double each = interrupts(seconds, top, sizeof top);
+        slurp("/sys/class/net/eth0/statistics/tx_packets", b, sizeof b);
+        unsigned long long s = strtoull(b, NULL, 10);
+        slurp(HELD, held, sizeof held);
+        put(HELD, "0");
+        k = snprintf(t, sizeof t, "interrupts/s:%.0f,fix:%d,sent:%.0f,held:%d,n:%u %s", each, step >= STEPS / 2, (double)(s - sent) / seconds, atoi(held), ++window, top);
+        sent = s;
+        if (++step == STEPS / 2 && !put(FIX, "1")) say("FAIL could not turn the fix on");
+        if (step == STEPS) { put(FIX, "0"); all = timers(name, now); listed = page = 0; }
+    } else {
+        k = snprintf(t, sizeof t, "list:%d,n:%u ", ++page, window);
+        int from = k;
+        for (; listed < all; listed++) {
+            if (now[listed] == was[listed]) continue;
+            char one[48];
+            int l = snprintf(one, sizeof one, "%s%s:%u", k > from ? "," : "", name[listed], now[listed] - was[listed]);
+            if (k - from + l > 64) break;
+            k += snprintf(t + k, sizeof t - (size_t)k, "%s", one);
+        }
+        if (k == from) {   /* all told: start again */
+            k += snprintf(t + k, sizeof t - (size_t)k, "end");
+            step = 0;
+            timers(name, was);
+            interrupts(1, (char[8]){ 0 }, 8);
+            slurp("/sys/class/net/eth0/statistics/tx_packets", b, sizeof b);
+            sent = strtoull(b, NULL, 10);
+            put(HELD, "0");
+        }
+    }
+    if (write(numbers[1], t, (size_t)k) < 0 && errno != EAGAIN) say("could not pass the figures on");
+    if (access(FIX, F_OK)) say("FAIL no such network driver");
+}
+
 static bool give(int fd, int as)   /* dup2 onto itself would leave close-on-exec set */
 {
     return fd == as ? !fcntl(fd, F_SETFD, 0) : dup2(fd, as) >= 0;
@@ -304,6 +369,7 @@ int main(void)
     give_usb();
     if (strstr(line, "lyte.test=quiet") && !go(0)) say("FAIL test: could not change the settings");
 
+    if (strstr(line, "lyte.test=ethernet")) step = STEPS;   /* begins with a list, of the start */
     if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
     pid_t rx = -1;
     int alive = -1;
@@ -359,7 +425,12 @@ int main(void)
                     heard = t;
                 }
             }
-            if (count_from > 0 && t - count_from >= COUNT_S) {
+            if (step >= 0) {
+                if (count_from > 0 && t - count_from >= (step < STEPS ? COUNT_S : LIST_S)) {
+                    ethernet(t - count_from);
+                    count_from = t;
+                }
+            } else if (count_from > 0 && t - count_from >= COUNT_S) {
                 report(t - count_from, ready, rx, log);
                 log = false;   /* to serial once, or its own interrupts would count */
                 if (way >= 0 && window % WINDOWS == 0) {

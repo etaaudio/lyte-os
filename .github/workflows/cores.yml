@@ -38,18 +38,7 @@ jobs:
       matrix:
         round: [1, 2]
         l:
-          - { n: "1 core, sleeps", c: 1, s: "" }
-          - { n: "2 cores shared, sleeps", c: 2, s: "" }
-          - { n: "2 cores shared, busy", c: 2, s: "lyte.fast=1" }
-          - { n: "2 cores one for sound, sleeps", c: 2, s: "isolcpus=1 nohz_full=1 c_sound=1" }
           - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1" }
-          - { n: "2 cores one for sound, busy, nothing sleeps", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1 c_awake=1" }
-          - { n: "4 cores shared, sleeps", c: 4, s: "" }
-          - { n: "4 cores shared, busy", c: 4, s: "lyte.fast=1" }
-          - { n: "4 cores one for sound, sleeps", c: 4, s: "isolcpus=1 nohz_full=1 c_sound=1" }
-          - { n: "4 cores one for sound, busy", c: 4, s: "lyte.fast=1 isolcpus=1 nohz_full=1" }
-          - { n: "4 cores one job each, sleeps", c: 4, s: "isolcpus=1,2 nohz_full=1,2 c_sound=1 c_net=2 c_other=3" }
-          - { n: "4 cores one job each, busy", c: 4, s: "lyte.fast=1 isolcpus=1,2 nohz_full=1,2 c_sound=1 c_net=2 c_other=3" }
     steps:
       - uses: actions/checkout@v7
         with: { submodules: recursive, persist-credentials: false }

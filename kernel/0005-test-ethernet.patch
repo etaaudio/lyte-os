@@ -1,0 +1,187 @@
+Lyte OS test: collect sent Ethernet packets with the next one, and name the timers of core 0. Not for a release.
+diff -ur a/drivers/net/ethernet/broadcom/genet/bcmgenet.c b/drivers/net/ethernet/broadcom/genet/bcmgenet.c
+--- a/drivers/net/ethernet/broadcom/genet/bcmgenet.c
++++ b/drivers/net/ethernet/broadcom/genet/bcmgenet.c
+@@ -1922,6 +1922,12 @@
+ }
+ 
+ /* Unlocked version of the reclaim routine */
++/* Lyte OS test: 1: collect sent packets when the next one goes out, and have no interrupt for it unless the queue is full. */
++static bool lyte_tx;
++module_param(lyte_tx, bool, 0644);
++static int lyte_held;	/* the most sent and not yet collected when another one goes out; the test writes 0 */
++module_param(lyte_held, int, 0644);
++
+ static unsigned int __bcmgenet_tx_reclaim(struct net_device *dev,
+ 					  struct bcmgenet_tx_ring *ring)
+ {
+@@ -2035,7 +2041,9 @@
+ 
+ 	if (work_done == 0) {
+ 		napi_complete(napi);
+-		bcmgenet_tx_ring_int_enable(ring);
++		/* a full queue still waits for the interrupt; bcmgenet_xmit() turns it on when it fills up */
++		if (!READ_ONCE(lyte_tx) || netif_tx_queue_stopped(netdev_get_tx_queue(ring->priv->dev, ring->index)))
++			bcmgenet_tx_ring_int_enable(ring);
+ 
+ 		return 0;
+ 	}
+@@ -2145,9 +2153,18 @@
+ 	nr_frags = skb_shinfo(skb)->nr_frags;
+ 
+ 	spin_lock(&ring->lock);
++	if ((int)(ring->size - ring->free_bds) > lyte_held)
++		lyte_held = ring->size - ring->free_bds;
++	if (READ_ONCE(lyte_tx)) {
++		bcmgenet_tx_ring_int_disable(ring);
++		__bcmgenet_tx_reclaim(dev, ring);
++	} else if (!napi_is_scheduled(&ring->napi)) {
++		bcmgenet_tx_ring_int_enable(ring);	/* after a switch back */
++	}
+ 	if (ring->free_bds <= (nr_frags + 1)) {
+ 		if (!netif_tx_queue_stopped(txq))
+ 			netif_tx_stop_queue(txq);
++		bcmgenet_tx_ring_int_enable(ring);
+ 		ret = NETDEV_TX_BUSY;
+ 		goto out;
+ 	}
+@@ -2228,6 +2245,8 @@
+ 
+ 	bcmgenet_hide_tsb(skb);
+ 	skb_tx_timestamp(skb);
++	if (READ_ONCE(lyte_tx))
++		skb_orphan(skb);	/* it may stay a while: its sender must not wait for it */
+ 
+ 	/* Decrement total BD count and advance our write pointer */
+ 	ring->free_bds -= nr_frags + 1;
+@@ -2236,8 +2255,10 @@
+ 
+ 	netdev_tx_sent_queue(txq, GENET_CB(skb)->bytes_sent);
+ 
+-	if (ring->free_bds <= (MAX_SKB_FRAGS + 1))
++	if (ring->free_bds <= (MAX_SKB_FRAGS + 1)) {
+ 		netif_tx_stop_queue(txq);
++		bcmgenet_tx_ring_int_enable(ring);
++	}
+ 
+ 	if (!netdev_xmit_more() || netif_xmit_stopped(txq))
+ 		/* Packets are ready, update producer index */
+diff -ur a/kernel/time/hrtimer.c b/kernel/time/hrtimer.c
+--- a/kernel/time/hrtimer.c
++++ b/kernel/time/hrtimer.c
+@@ -1736,6 +1736,8 @@
+  * __run_hrtimer() invocations.
+  */
+ 
++void lyte_timer(void *fn, const char *who);
++static enum hrtimer_restart hrtimer_wakeup(struct hrtimer *timer);
+ static void __run_hrtimer(struct hrtimer_cpu_base *cpu_base,
+ 			  struct hrtimer_clock_base *base,
+ 			  struct hrtimer *timer, ktime_t *now,
+@@ -1777,6 +1779,13 @@
+ 	 */
+ 	raw_spin_unlock_irqrestore(&cpu_base->lock, flags);
+ 	trace_hrtimer_expire_entry(timer, now);
++	if (fn == hrtimer_wakeup) {
++		struct task_struct *t = container_of(timer, struct hrtimer_sleeper, timer)->task;
++
++		lyte_timer(fn, t ? t->comm : "");
++	} else {
++		lyte_timer(fn, "");
++	}
+ 	expires_in_hardirq = lockdep_hrtimer_enter(timer);
+ 
+ 	restart = fn(timer);
+@@ -1877,6 +1886,7 @@
+  */
+ void hrtimer_interrupt(struct clock_event_device *dev)
+ {
++	lyte_timer(hrtimer_interrupt, "");	/* the timer interrupt itself */
+ 	struct hrtimer_cpu_base *cpu_base = this_cpu_ptr(&hrtimer_bases);
+ 	ktime_t expires_next, now, entry_time, delta;
+ 	unsigned long flags;
+diff -ur a/kernel/time/sleep_timeout.c b/kernel/time/sleep_timeout.c
+--- a/kernel/time/sleep_timeout.c
++++ b/kernel/time/sleep_timeout.c
+@@ -20,10 +20,13 @@
+ 	struct task_struct *task;
+ };
+ 
++void lyte_timer(void *fn, const char *who);
+ static void process_timeout(struct timer_list *t)
+ {
+ 	struct process_timer *timeout = timer_container_of(timeout, t, timer);
+ 
++	lyte_timer(schedule_timeout, timeout->task->comm);	/* also counted as process_timeout */
++
+ 	wake_up_process(timeout->task);
+ }
+ 
+diff -ur a/kernel/time/timer.c b/kernel/time/timer.c
+--- a/kernel/time/timer.c
++++ b/kernel/time/timer.c
+@@ -1720,6 +1720,53 @@
+ }
+ EXPORT_SYMBOL_GPL(timer_shutdown_sync);
+ 
++/* Lyte OS test: what goes off on core 0, for /proc/lyte_timers: distance from _text, whose, how often. */
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <asm/sections.h>
++static struct { unsigned long fn; char who[TASK_COMM_LEN]; unsigned int n; } lyte_t[96];
++static unsigned int lyte_full;
++
++void lyte_timer(void *fn, const char *who)
++{
++	unsigned long flags, f = (unsigned long)fn;
++	int i;
++
++	local_irq_save(flags);
++	if (!smp_processor_id()) {
++		for (i = 0; i < ARRAY_SIZE(lyte_t); i++) {
++			if (!lyte_t[i].fn) {
++				strscpy(lyte_t[i].who, who);
++				WRITE_ONCE(lyte_t[i].fn, f);
++			}
++			if (lyte_t[i].fn == f && !strncmp(lyte_t[i].who, who, TASK_COMM_LEN - 1))
++				break;
++		}
++		if (i < ARRAY_SIZE(lyte_t))
++			lyte_t[i].n++;
++		else
++			lyte_full++;
++	}
++	local_irq_restore(flags);
++}
++
++static int lyte_timers_show(struct seq_file *m, void *v)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(lyte_t) && READ_ONCE(lyte_t[i].fn); i++)
++		seq_printf(m, "%lx %u %s\n", lyte_t[i].fn - (unsigned long)_text, lyte_t[i].n, lyte_t[i].who);
++	seq_printf(m, "0 %u full\n", lyte_full);
++	return 0;
++}
++
++static int __init lyte_timers_init(void)
++{
++	proc_create_single("lyte_timers", 0400, NULL, lyte_timers_show);
++	return 0;
++}
++late_initcall(lyte_timers_init);
++
+ static void call_timer_fn(struct timer_list *timer,
+ 			  void (*fn)(struct timer_list *),
+ 			  unsigned long baseclk)
+@@ -1746,6 +1793,10 @@
+ 	lock_map_acquire(&lockdep_map);
+ 
+ 	trace_timer_expire_entry(timer, baseclk);
++	if (fn == delayed_work_timer_fn)
++		lyte_timer(container_of(timer, struct delayed_work, timer)->work.func, "work");
++	else
++		lyte_timer(fn, "");
+ 	fn(timer);
+ 	trace_timer_expire_exit(timer);
+ 
