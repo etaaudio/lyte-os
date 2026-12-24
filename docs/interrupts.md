@@ -126,3 +126,23 @@ the Pi's own reports to the sender leaving. In normal mode those fall together w
 - **Ethernet and timer:** keeping the network chip quiet for 500 ms instead of 50 changed neither (22 and 18), so the guess above, that
   the limit causes them, was wrong. It stays at 50.
 - `core1` in the list counts the interrupts that reach the sound core. It takes the place of `stops`.
+
+## What is left on core 0: Ethernet 22, timer 18 (2026-12-24, emulator only)
+
+Four runs of 10 s each, traced, 44.1 kHz, 20 ms, sends of 0.5 ms, a pretend HAT for a DAC. Interrupts a second on core 0:
+
+| | Ethernet out | Timer |
+|---|---|---|
+| As it is, 10 reports a second to the sender | 10.1 | 23.2 |
+| 1 report a second | 3.2 | 22.8 |
+| Linux's TCP orphan timer off | 10.0 | 22.9 |
+| Both | 3.0 | 23.2 |
+
+- **Ethernet follows the reports the Pi sends.** On the Pi the network chip interrupts whenever everything has been sent (from its
+  driver). 20 reports a second to two paired senders (ETA and BAE on one Mac) and about 2 for checking the cable would make the 22.
+  Whether two senders were paired when 22 was measured isn't written down, so this is likely, not proven.
+- **The timer: two guesses were wrong.** Neither the reports nor the TCP timer cause it. That one goes off 8 times a second, but only
+  when the core is awake anyway.
+- The timer's 23 here is not the Pi's 18: with no watchdog or green light in the emulator, the starter wakes 8 times a second, on the Pi once.
+  Only a trace on the Pi can name the Pi's timers.
+- Idea for Ethernet, not built: clean up after a report when the next one is sent, and let the chip interrupt only when its queue is full.
