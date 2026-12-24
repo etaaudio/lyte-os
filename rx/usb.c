@@ -271,9 +271,10 @@ static void let_go(void)   /* closing cancels whatever is still queued */
 static bool lost(const char *step)   /* said until a DAC plays again: "nothing on USB" alone hides what went wrong */
 {
     int e = errno;
-    snprintf(u.lost, sizeof u.lost, "%s (%d)", step, e);
-    snprintf(u.why, sizeof u.why, "DAC lost: %s", u.lost);
+    uint64_t t = now_ns();
     let_go();
+    snprintf(u.lost, sizeof u.lost, "%s (%d), %u ms", step, e, (unsigned)((now_ns() - t) / 1000000));   /* ms: to let go of it */
+    snprintf(u.why, sizeof u.why, "DAC lost: %s", u.lost);
     return false;
 }
 

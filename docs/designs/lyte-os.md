@@ -208,7 +208,7 @@ with network interrupts in the wrong state.
 | How does it end? | The music already received plays out, then silence. No gap is counted. The same happens after 2 seconds without packets |
 | A new stream in the same format? | Up to 20 ms already with the DAC plays out first. ETA's rules say to drop it; stopping the DAC to do so would be worse |
 | A new format or rate? | Stop, set the DAC, wait 50 ms for its clock, start again with silence, then answer ETA |
-| DAC lost? | The receiver keeps running, so the senders stay paired, and looks for the DAC ten times a second. If the USB chip itself has stopped, the starter restarts the Pi after 10 seconds (changed 2026-12-22) |
+| DAC lost? | The receiver keeps running, so the senders stay paired, and looks for the DAC ten times a second. If the USB chip itself has stopped, the starter restarts the Pi 9 seconds after the loss (the owner's decision, 2026-12-23) |
 | No DAC at power-on? | The receiver looks 10 times a second, tells ETA it has no DAC, and the green light blinks fast |
 
 **Settings that keep network interrupts off:** the starter writes `napi_defer_hard_irqs` = 1 and
