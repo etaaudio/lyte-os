@@ -188,3 +188,20 @@ Branch `test-timer`, not for a release: the Ethernet fix always on, and the kern
   So the clean-ups are not the likely cause.
 - **Not settled:** the test cards' kernel lost sound in 3 of 38 runs, 1.0's in 0 of 18 with this layout. That could be chance, or the list of timers, which only the test cards have.
 - **Not explained:** in the first emulator check both runs, side by side on a busy Mac, sent about 4 of 10 reports fewer in the window after the switch. It didn't come back in 3 later switches.
+
+### The timer test card on the Pi (2026-12-24)
+
+Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes, the Ethernet fix always on. Raw: [timer-pi-raw.json](designs/timer-pi-raw.json).
+The first window after each switch is left out.
+
+| Interrupts a second | Clean-ups at once | Saved up |
+|---|---|---|
+| **Total, mean** | **21.4** | **18.8** |
+| Total, each window | 23, 23, 20, 22, 19 | 19, 25, 17, 18, 16, 18 |
+| Ethernet | 2.0 | 2.0 |
+| Timer | 18.4 | 15.0 |
+
+- Nothing missing, late or dry at the receiver. The Mac itself was busy (load 15 to 24) and noted 5 late sends in ETA; the 20 ms buffer covered them.
+- **A small gain, and not certain:** 2.6 fewer, with one window of 25 among the saved-up ones. The direction is the same as in the emulator.
+- It is less than the 5 hoped for. `rcu_preempt` still goes off about 4 times a second with the clean-ups saved up half of the time, so something still asks for them at once. Not looked into.
+- With both: 51 to about 19. FreeBSD (βETA OS) had 16 at the same settings, on another day.
