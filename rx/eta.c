@@ -84,7 +84,7 @@ void rx_blocks(unsigned least_us) { r.block_least = least_us; }
 
 unsigned rx_block(void)
 {
-    unsigned us = r.block_us && r.block_us * 2 <= r.buffer_us ? r.block_us : r.buffer_us < RX_BUFFER_MIN * 1000 ? 125 : 2000;
+    unsigned us = r.block_us && r.block_us * 2 <= r.buffer_us ? r.block_us : r.fast ? 125 : 2000;
     return us < r.block_least ? r.block_least : us;
 }
 

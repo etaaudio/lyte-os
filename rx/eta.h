@@ -25,7 +25,7 @@ bool rx_output(eta_format f, uint32_t rate);   /* the DAC now runs in this forma
 void rx_init(const char *name, unsigned buffer_ms, const uint8_t id[ETA_DEVID_LEN], uint16_t epoch, uint32_t max_packet);
 void rx_fast(unsigned buffer_us);   /* after rx_init: fast mode, with a core that never sleeps: small buffers may be asked for */
 void rx_blocks(unsigned least_us);   /* this program can change its USB blocks, down to this, whenever rx_block() says so; 0: it can't */
-unsigned rx_block(void);             /* how long a USB block should be now, us: what a sender asked for, else what suits the buffer */
+unsigned rx_block(void);             /* how long a USB block should be now, us: what a sender asked for, else 125 in fast mode, 2000 without */
 void rx_dac(const char *name, const rx_format *f, unsigned n);   /* the DAC is there; n = 0: it is not */
 void rx_numbers(const char *text);   /* the Pi's own figures, shown beside the DAC's name: up to 64 letters,
                                         * no spaces; after a space, a second line: where the interrupts come from */

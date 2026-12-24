@@ -26,6 +26,7 @@ static uint8_t dac_bytes;       /* the DAC's format now */
 static uint32_t dac_rate;
 static usb_stats was;           /* at the last check of how it plays */
 static uint64_t from;
+static unsigned block;          /* fast mode: the USB block now, us */
 
 static void beat(char how)   /* once a second: 'd' the DAC plays as it should, 'n' it doesn't or there is none */
 {
@@ -71,6 +72,7 @@ static void device_id(uint8_t id[ETA_DEVID_LEN])
 
 static bool dac_start(uint8_t bytes, uint32_t rate)
 {
+    if (s.fast) usb_block(block = rx_block());
     if (!usb_start(bytes, rate) || (s.fast && !usb_settle())) return false;
     dac_bytes = bytes;
     dac_rate = rate;
@@ -83,7 +85,7 @@ static bool dac_start(uint8_t bytes, uint32_t rate)
 bool rx_output(eta_format f, uint32_t rate)
 {
     uint8_t bytes = f == ETA_FMT_S16_LE ? 2 : f == ETA_FMT_S24_3LE ? 3 : 4;
-    return (bytes == dac_bytes && rate == dac_rate) || dac_start(bytes, rate);
+    return (bytes == dac_bytes && rate == dac_rate && (!s.fast || block == rx_block())) || dac_start(bytes, rate);
 }
 
 static bool find_dac(void)   /* at 44.1 kHz and the largest sample size, if it can */
@@ -141,6 +143,7 @@ int main(void)
         CPU_SET(1, &one);
         if (sched_setaffinity(0, sizeof one, &one) || !usb_fast()) { printf("receiver: FAIL fast mode: no second core or USB clock\n"); sleep(1); return 5; }
         rx_fast(s.buffer_us);
+        rx_blocks(125);
         printf("receiver: name %s, fast mode, buffer %g ms, user %u\n", s.name, s.buffer_us / 1000., (unsigned)getuid());
     } else printf("receiver: name %s, buffer %u ms, user %u\n", s.name, s.buffer_ms, (unsigned)getuid());
 
@@ -158,6 +161,7 @@ int main(void)
         size_t n;
         rx_addr a;
         while (net_next(b, sizeof b, &n, &a)) rx_packet(b, n, &a, now_ns());
+        if (dac && s.fast && block != rx_block() && !dac_start(dac_bytes, dac_rate)) continue;   /* `eta rx usb`; false: usb_collect sees it */
         uint64_t now = now_ns();
         if (now >= look) {   /* ten times a second */
             look = now + 95 * MS;
