@@ -6,6 +6,7 @@ on:
     paths: ["tests/cores/**", ".github/workflows/cores.yml"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: cores-${{ github.ref }}
   cancel-in-progress: true
@@ -29,14 +30,15 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: kernel, path: "cores-out/Image\ncores-out/i.cpio", retention-days: 7 }
   layout:
-    name: ${{ matrix.l.n }}, round ${{ matrix.round }}
+    name: ${{ matrix.k }}, round ${{ matrix.round }}
     needs: kernel
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2]
+        round: [1, 2, 3, 4, 5, 6, 7, 8]
+        k: [card, "1.0"]   # 1.0: the kernel of the core-layouts run, for comparison
         l:
           - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1" }
     steps:
@@ -44,7 +46,7 @@ jobs:
         with: { submodules: recursive, persist-credentials: false }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-arm ipxe-qemu >/dev/null
       - uses: actions/download-artifact@v8
-        with: { name: kernel, path: run }
+        with: { name: kernel, path: run, github-token: "${{ github.token }}", run-id: "${{ matrix.k == 'card' && github.run_id || '51629772113' }}" }
       - run: |
           c=eta-protocol/common
           git clone -q https://github.com/etaaudio/eta-sender s && git -C s checkout -q "$(sed -n 's/^SENDER=\([0-9a-f]*\).*/\1/p' build.sh)"
@@ -59,4 +61,4 @@ jobs:
           grep -q '^RESULT {' results.txt
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: "r${{ matrix.round }} ${{ matrix.l.n }}", path: "run/results.txt\nrun/console.txt\nrun/sender.log\nrun/heard.log", if-no-files-found: ignore, retention-days: 30 }
+        with: { name: "${{ matrix.k }} ${{ matrix.round }}", path: "run/results.txt\nrun/console.txt\nrun/sender.log\nrun/heard.log", if-no-files-found: ignore, retention-days: 30 }
