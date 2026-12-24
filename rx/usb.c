@@ -115,6 +115,12 @@ static uint32_t get32(const uint8_t *b) { return b[0] | (uint32_t)b[1] << 8 | (u
 /* ---- descriptors (untrusted: they come from the device) ---- */
 static unsigned ep_bytes(const uint8_t *d) { unsigned w = d[4] | d[5] << 8; return (w & 0x7ff) * (1 + (w >> 11 & 3)); }
 
+static int control(uint8_t type, uint8_t req, uint16_t value, uint16_t index, void *data, uint16_t len)
+{
+    struct usbdevfs_ctrltransfer c = { type, req, value, index, len, 500, data };
+    return ioctl(u.fd, USBDEVFS_CONTROL, &c);
+}
+
 static int find_clock(const uint8_t *b, size_t n, int term)   /* a terminal's clock source; 0: none */
 {
     int id = 0;
@@ -127,8 +133,13 @@ static int find_clock(const uint8_t *b, size_t n, int term)   /* a terminal's cl
             if (!hop && d[2] == 0x03 && d[0] >= 12 && d[3] == term) next = d[8];   /* output terminal */
             if (hop && d[3] == id) {
                 if (d[2] == 0x0a && d[0] == 8) return id;                           /* clock source */
-                if (d[2] == 0x0b && d[0] >= 8) next = d[5];                         /* selector: its first input */
+                if (d[2] == 0x0b) {                                                 /* selector: which input is it on? 1 is the first */
+                    uint8_t pin = 0;
+                    if (control(0xa1, 1, 0x0100, (uint16_t)(id << 8 | u.ac_if), &pin, 1) != 1) pin = d[4] == 1;   /* no answer, but no choice either */
+                    if (pin && pin <= d[4] && pin + 4 < d[0]) next = d[4 + pin];
+                }
                 if (d[2] == 0x0c && d[0] == 7) next = d[4];                         /* multiplier */
+                if (d[2] >= 0x0a && d[2] <= 0x0c) break;                            /* ids are used once: copies would each cost a request */
             }
         }
         if (!next) return 0;
@@ -144,7 +155,6 @@ static bool find_alts(const uint8_t *b, size_t n)
     bool as = false, pcm = false;
     memset(u.alt, 0, sizeof u.alt);
     u.ac_if = u.as_if = -1;
-    u.clock = 0;
     for (size_t i = 0;;) {
         bool end = i + 2 > n || b[i] < 2 || i + b[i] > n;
         const uint8_t *d = b + i;
@@ -155,7 +165,6 @@ static bool find_alts(const uint8_t *b, size_t n)
                 u.alt[k] = c;
                 u.as_if = as_if;
                 u.ac_if = ac;
-                if (!u.clock) u.clock = find_clock(b, n, c.term);
             }
             as = false;
             if (end) break;
@@ -177,16 +186,10 @@ static bool find_alts(const uint8_t *b, size_t n)
         }
         i += b[i];
     }
-    return u.as_if >= 0 && u.ac_if >= 0 && u.clock;
+    return u.as_if >= 0 && u.ac_if >= 0;
 }
 
 /* ---- the device ---- */
-static int control(uint8_t type, uint8_t req, uint16_t value, uint16_t index, void *data, uint16_t len)
-{
-    struct usbdevfs_ctrltransfer c = { type, req, value, index, len, 500, data };
-    return ioctl(u.fd, USBDEVFS_CONTROL, &c);
-}
-
 static int set_alt(int alt)
 {
     struct usbdevfs_setinterface s = { (unsigned)u.as_if, (unsigned)alt };
@@ -306,6 +309,9 @@ static bool take(const char *path)
     for (int i = 0; F.on && i < 3; i++) if (u.alt[i].alt && u.alt[i].out_shift) return give_up("DAC found: not fast enough for fast mode");
     unsigned ifs[2] = { (unsigned)u.ac_if, (unsigned)u.as_if };
     for (int i = 0; i < 2; i++) if (ioctl(u.fd, USBDEVFS_CLAIMINTERFACE, &ifs[i])) return give_up("DAC found: could not take it");
+    u.clock = 0;
+    for (int i = 0; i < 3 && !u.clock; i++) if (u.alt[i].alt) u.clock = find_clock(b, (size_t)n, u.alt[i].term);
+    if (!u.clock) return give_up("DAC found: it doesn't say which clock it uses");
     set_alt(0);
     read_name();
     read_formats();
