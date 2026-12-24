@@ -18,7 +18,7 @@ jobs:
   card:
     runs-on: ubuntu-24.04-arm
     container: debian:13
-    timeout-minutes: 60
+    timeout-minutes: 90   # this branch builds two cards
     env:
       SLOW: 2   # the emulator gets twice the time it needs on a Mac
     steps:
@@ -52,10 +52,12 @@ jobs:
           persist-credentials: false
       - run: ./build.sh
       - run: ./build.sh emulate
+      - run: ./build.sh pi2aes
+      - run: ./build.sh emulate-pi2aes
       - uses: actions/upload-artifact@v7
         with:
-          name: lyte-os-card
-          path: build/lyte-os-card.img
+          name: lyte-os-pi2aes-card
+          path: build/lyte-os-pi2aes-card.img
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
@@ -92,7 +94,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: lyte-os-card
+          name: lyte-os-pi2aes-card
           path: cards
       - name: Draft release
         env:
@@ -100,7 +102,7 @@ jobs:
         run: |
           v=$(cat VERSION); [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "VERSION says $v, the tag $GITHUB_REF_NAME"; exit 1; }
           eta=$(cat eta-protocol/VERSION)
-          cd cards; mv lyte-os-card.img "lyte-os-$v-card.img"
+          cd cards; mv lyte-os-pi2aes-card.img lyte-os-pi2aes-beta-card.img   # this branch: the Pi2AES card
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
           sed "s/@V@/$v/g; s/@ETA@/$eta/g" docs/release-notes.md > notes.md
-          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS $v" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS (Pi2AES) BETA" --notes-file notes.md

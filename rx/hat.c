@@ -1,7 +1,7 @@
 /* Direct output to a HAT on the Pi's I2S pins, with the same calls as usb.c: the Pi2AES card has this file instead of that one.
  * Linux's driver sets up the HAT and its clocks. Then one ring of memory goes to the sound port over and over, by itself, and
  * this writes a little ahead of it: no sound library, no thread, no waiting. It stands alone, so that others can use it.
- * docs/designs/hat-card.md. SPDX-License-Identifier: MIT */
+ * SPDX-License-Identifier: MIT */
 #define _GNU_SOURCE
 #include "usb.h"
 #include <errno.h>

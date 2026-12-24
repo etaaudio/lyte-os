@@ -7,7 +7,7 @@
 #   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac 
 #   ./build.sh usbtest   build/lyte-os-usbtest-card.img: how late the Pi can hand over sound (docs/designs/fast-mode.md, step 2)
 #   ./build.sh emulate   start the result in the emulator and check it
-#   ./build.sh pi2aes    build/lyte-os-pi2aes-card.img: for the Pi2AES HAT, without USB (docs/designs/hat-card.md)
+#   ./build.sh pi2aes    build/lyte-os-pi2aes-card.img: for the Pi2AES HAT, without USB
 #   ./build.sh emulate-pi2aes   start that one in the emulator and check it: it has no HAT, so that check must fail
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -246,7 +246,7 @@ emulate() {
 
 # The timer interrupts of both cores, one kept busy, with the card's own kernel and start line: 100 with the tick, about 0 without.
 tick() {   # $1 = the most allowed
-    local at=build log=build/tick.log pid n
+    local at=build${V:+/${V#-}} log=build/tick$V.log pid n
     rm -f "$log"
     qemu-system-aarch64 -M raspi4b -kernel $at/sdcard/lyte.img -dtb $at/emulate.dtb -initrd $at/tick.cpio \
         -append "$(cat $at/sdcard/lyte.txt)" -nic none -display none -monitor none -serial "file:$log" & pid=$!
@@ -264,6 +264,6 @@ play) play ;;
 mac) get_sender; tests/mac.sh build/eta-sender ;;
 emulate) emulate ;;
 pi2aes) V=-pi2aes; build ;;
-emulate-pi2aes) V=-pi2aes; emulate_one hat 30 'ok two cores' 'ok network port' 'FAIL HAT' 'no HAT: the Pi2AES was not found' 'programs running: 2' 'interrupts: [0-9]+ a second' ;;
+emulate-pi2aes) V=-pi2aes; emulate_one hat 30 'ok two cores' 'ok network port' 'FAIL HAT' 'no HAT: the Pi2AES was not found' 'programs running: 2' 'interrupts: [0-9]+ a second'; tick 10 ;;
 *) die "use: ./build.sh [test|play|mac|emulate|usbtest|pi2aes|emulate-pi2aes]" ;;
 esac
