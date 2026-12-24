@@ -223,7 +223,7 @@ Branch `quieter-core0`: 1.0 with both changes and nothing of the test cards. Not
 The try card, real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 150 s. Raw: [lyte-1.1-pi-raw.json](designs/lyte-1.1-pi-raw.json).
 
 - **17.5 interrupts a second** on average, 15 to 20 in 15 reports: timer 13.9, Ethernet 2, between the cores 1.1, the sound core 0. 1.0 had 51.
-- Nothing missing, late or dry; no late sends. Memory 92.1 MB, 2 programs, start-up 3.6 s.
+- Nothing missing, late or dry; no late sends. Memory 92.1 MB, 2 programs, start-up 3.6 s; 1.0 used 92 to 95 MB.
 - **Left out:** a first try, cut short when ETA on the Mac dropped the reader's connection. Its reports, soon after the music began: 27, 20, 20.
 - FreeBSD (βETA OS) had 16 at the same settings on another day, 7 to 25 across runs: the two can't be told apart by this.
 - A full send queue has still not been tested on a Pi.
