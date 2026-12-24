@@ -60,7 +60,9 @@ any size the answer is UNSURE, and that size has to be run again. Memory is show
 
 ## After this
 
-- The winner goes on a normal card and plays for 30 minutes at 20/0.5 ms: nothing missing, or it doesn't go into the main card.
+- The winner goes on a normal card and plays for 10 minutes at 20/0.5 ms (the owner's choice; it was 30): nothing missing, or it doesn't
+  go into the main card. **Passed on 2026-12-23** over the cable at 44.1 kHz: 10 minutes in one stream, 0 missing, 0 dry, 0 late,
+  39 to 42 interrupts a second. At 192 kHz: 44 on average, counted for a minute (`docs/data/play-pi-cable-2026-12-23.txt`).
   Four short windows can't show a fault that comes once in ten minutes.
 - Then: which core handles the interrupts that are left. That is a separate change, tested the same way.
 
