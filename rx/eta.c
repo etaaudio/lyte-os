@@ -21,7 +21,7 @@ typedef struct {   /* a paired sender */
 static struct {
     char name[33], dac[64], numbers[65], from[65];
     unsigned buffer_us, nf;
-    unsigned block_least, block_us;   /* USB blocks: the smallest there can be, 0 = they are fixed; the one asked for, 0 = automatic */
+    unsigned block_least, block_us, block_usual;   /* USB blocks: the smallest there can be, 0 = they are fixed; the one asked for, 0 = automatic; what automatic is, 0 = by the buffer */
     bool fast;
     uint8_t id[ETA_DEVID_LEN];
     uint16_t epoch;
@@ -81,10 +81,11 @@ void rx_init(const char *name, unsigned buffer_ms, const uint8_t id[ETA_DEVID_LE
 void rx_fast(unsigned buffer_us) { r.fast = true; r.buffer_us = buffer_us; }
 
 void rx_blocks(unsigned least_us) { r.block_least = least_us; }
+void rx_usual_block(unsigned us) { r.block_usual = us; }
 
 unsigned rx_block(void)
 {
-    unsigned us = r.block_us && r.block_us * 2 <= r.buffer_us ? r.block_us : r.fast ? 125 : 2000;
+    unsigned us = r.block_us && r.block_us * 2 <= r.buffer_us ? r.block_us : r.block_usual ? r.block_usual : r.buffer_us < RX_BUFFER_MIN * 1000 ? 125 : 2000;
     return us < r.block_least ? r.block_least : us;
 }
 
