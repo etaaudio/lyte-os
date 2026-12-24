@@ -118,7 +118,9 @@ else musl-gcc $flags '-DRX_LABEL="lasted 10 minutes"' usbtest/usbtest.c rx/eta.c
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usb.c -o ~/out/test_usb
 ~/out/test_usb
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbfast.c -o ~/out/test_usbfast
-~/out/test_usbfast | tail -1
+for k in 1 4 16; do ~/out/test_usbfast $k >~/out/usbfast.$k 2>&1 & fast="${fast:-} $!"; done   # pieces of 0.125, 0.5 and 2 ms, at once
+for p in $fast; do wait $p || { tail -3 ~/out/usbfast.*; exit 1; }; done
+tail -qn1 ~/out/usbfast.*
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_usbtest.c rx/eta.c rx/net.c eta-protocol/common/eta_{proto,timeline}.c -o ~/out/test_usbtest -lm
 ~/out/test_usbtest
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_starter.c -o ~/out/test_starter
