@@ -229,6 +229,7 @@ emulate() {
     for t in stop freeze; do
         [ "$(grep -c 'receiver started' build/emulate-$t.log)" -ge 2 ] || { echo "not started again after: $t"; r=1; }
     done
+    python3 -I tests/flood.py build/sdcard/lyte.img "$(cat boot/lyte.txt)" 47211 build/emulate-flood.log || r=1   # alone: it needs the computer
     [ $r = 0 ] || die "the emulator test failed"
     tick 10
 }
