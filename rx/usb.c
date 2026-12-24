@@ -350,7 +350,7 @@ bool usb_open(void)
         char *at = ok ? u.name : u.why, was[96];
         size_t cap = ok ? sizeof u.name : sizeof u.why;
         snprintf(was, sizeof was, "%s", at);
-        if (ok) snprintf(at, cap, "%.22s [%s]", was, seen);
+        if (ok) snprintf(at, cap, "%.21s [%s]", was, seen);
         else snprintf(at, cap, "[%s] %.50s", seen, was);
     }
     return ok;
