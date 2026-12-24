@@ -326,6 +326,30 @@ int main(void)
     open_as(&pc, 1, ETA_FMT_S16_LE, 48000, 1, 125, 0);
     assert(code() == ETA_ERR_BAD_PACKET_SIZE);
 
+    /* USB blocks: only where the program can change them; automatic, asked for, refused, and automatic again */
+#define BLOCK(us, now) do { uint8_t v_[4]; eta_put32(v_, us); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BLOCK_US, v_, 4); post(&pc, now); } while (0)
+#define SAYS(used, asked) assert(rx_block() == used && eta_get32(last(ETA_T_CAPS, ETA_TAG_BLOCK_US)) == used && eta_get32(last(ETA_T_CAPS, ETA_TAG_BLOCK_US) + 4) == asked)
+    fresh(20);
+    hello(&pc, 1, 1, 0);
+    assert(!last(ETA_T_CAPS, ETA_TAG_BLOCK_US));
+    ng = 0; BLOCK(500, 1); assert(!ng && !r.block_us);
+    rx_blocks(125);
+    hello(&pc, 1, 1, 0);
+    SAYS(2000, 0);
+    open_as(&pc, 1, ETA_FMT_S16_LE, 48000, 1, 500, 0);
+    BLOCK(2000, 1); SAYS(2000, 2000); assert(r.open);    /* the same size: the music plays on */
+    BLOCK(125, 2); SAYS(125, 125); assert(!r.open);
+    BLOCK(375, 2000 * MS); assert(code() == ETA_ERR_BAD_SETTING && rx_block() == 125);
+    BLOCK(2000, 4000 * MS); SAYS(2000, 2000);
+    rx_fast(20000);
+    { uint8_t us[4]; eta_put32(us, 3000); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BUFFER_US, us, 4); post(&pc, 5000 * MS); }
+    SAYS(125, 0);   /* 2 ms no longer fits */
+    BLOCK(2000, 7000 * MS); assert(code() == ETA_ERR_BAD_SETTING);
+    BLOCK(1000, 8000 * MS); SAYS(1000, 1000);
+    BLOCK(0, 9000 * MS); SAYS(125, 0);
+    rx_blocks(1000);   /* a DAC of USB 1: a packet every ms */
+    BLOCK(500, 11000 * MS); assert(code() == ETA_ERR_BAD_SETTING && rx_block() == 1000);
+
     /* the Pi's figures: beside the DAC's name, sent once each, and no trouble for music that is playing */
     fresh(20);
     hello(&pc, 1, 1, 0);
