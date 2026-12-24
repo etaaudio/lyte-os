@@ -37,16 +37,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3, 4, 5, 6, 7, 8]
-        k: [card, "1.0"]   # 1.0: the kernel of the core-layouts run, for comparison
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        k: [saved-up, at-once]   # the kernel's clean-ups (RCU), the whole run, on the card's kernel
         l:
-          - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1 rcu_nocbs=0-1 c_lazy=1" }
+          - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1 rcu_nocbs=0-1" }
     steps:
       - uses: actions/checkout@v7
         with: { submodules: recursive, persist-credentials: false }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-arm ipxe-qemu >/dev/null
       - uses: actions/download-artifact@v8
-        with: { name: kernel, path: run, github-token: "${{ github.token }}", run-id: "${{ matrix.k == 'card' && github.run_id || '51629772113' }}" }
+        with: { name: kernel, path: run, github-token: "${{ github.token }}", run-id: "${{ github.run_id }}" }
       - run: |
           c=eta-protocol/common
           git clone -q https://github.com/etaaudio/eta-sender s && git -C s checkout -q "$(sed -n 's/^SENDER=\([0-9a-f]*\).*/\1/p' build.sh)"
@@ -54,7 +54,7 @@ jobs:
           (cd s/linux && p=../eta-protocol/common && gcc -O2 -std=c11 -D_GNU_SOURCE -I$p eta-send/{main,net_tx,net_tx_udp,status,player}.c ../tests/stub_drv.c \
               $p/eta_{conf,proto,timeline,clock,testsignal,format,decode,flac}.c -o ../../run/eta-send -lm -lpthread)
           gcc -O2 -std=gnu11 -Wall -Wextra -Werror -I$c tests/cores/heard.c $c/eta_{testsignal,proto}.c -o run/heard
-      - env: { NAME: "${{ matrix.l.n }}", CORES: "${{ matrix.l.c }}", LINE: "${{ matrix.l.s }}" }
+      - env: { NAME: "${{ matrix.l.n }}", CORES: "${{ matrix.l.c }}", LINE: "${{ matrix.l.s }} rcutree.enable_rcu_lazy=${{ matrix.k == 'saved-up' && 1 || 0 }}" }
         run: |
           cd run && sudo bash ../tests/cores/run.sh "$NAME" "$CORES" "$LINE" 2>&1 | tee results.txt
           grep '^RESULT' results.txt >>"$GITHUB_STEP_SUMMARY"
