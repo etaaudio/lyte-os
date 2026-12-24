@@ -40,7 +40,7 @@ static const uint8_t good[] = {
     7, 5, 0x01, 0x05, 104, 0, 1,
     7, 5, 0x81, 0x11, 4, 0, 4,
 };
-static uint8_t desc[sizeof good];
+static uint8_t desc[sizeof good + 9];
 static size_t desc_n;
 
 #define MS 1000000ull
@@ -48,6 +48,7 @@ static uint64_t T, busy_until, fb_until, last_irq, reported;   /* reported: what
 static struct { struct usbdevfs_urb *u; uint64_t end; } q[400];
 static int nq, alt_set;
 static uint32_t rate_now;
+static int pin;     /* the clock selector's input; -1: any answer, for damaged ones */
 static int picky;   /* 1: refuses to be asked for more rates than it has; 2: won't say at all */
 static bool unplugged;
 static int pieces = 8;             /* packets in each transfer of sound */
@@ -87,6 +88,12 @@ static int f_ioctl(int fd, unsigned long req, ...)
         return 0;
     case USBDEVFS_CONTROL: {
         struct usbdevfs_ctrltransfer *c = p;
+        if (pin && c->wLength == 1) {
+            if (pin > 0) assert(c->wIndex == (7 << 8 | 0) && c->bRequestType == 0xa1 && c->bRequest == 1 && c->wValue == 0x0100);
+            if (pin == 3) { errno = EPIPE; return -1; }
+            *(uint8_t *)c->data = (uint8_t)(pin < 0 ? rand() : pin);
+            return 1;
+        }
         assert(c->wIndex == (9 << 8 | 0));
         if (c->bRequest == 2) {   /* its rates: 44.1 to 96 kHz, one by one */
             uint8_t *r = c->data;
@@ -283,6 +290,19 @@ int main(void)
     }
     assert(!usb_start(3, 44100) && !usb_piece(&(uint32_t){ 0 }));   /* 24 bits in 3 bytes: not offered */
 
+    static const uint8_t sel[] = { 9, 0x24, 0x0b, 7, 2, 8, 9, 0, 0 };   /* clock selector 7: input 1 is clock 8, input 2 clock 9 */
+    size_t at = 18 + 9 + 9 + 8;   /* before the input terminal, which then runs from the selector */
+    for (pin = 2; pin <= 3; pin++) {
+        fresh();
+        memcpy(desc + at, sel, sizeof sel);
+        memcpy(desc + at + sizeof sel, good + at, sizeof good - at);
+        desc[at + sizeof sel + 7] = 7;
+        desc_n = sizeof good + sizeof sel;
+        assert(usb_open() == (pin == 2));   /* clock 9 is the one asked, or the pretend DAC objects; 3: it won't say */
+        assert(pin == 2 ? usb_start(4, 44100) && rate_now == 44100 : !!strstr(usb_why(), "which clock"));
+    }
+    pin = -1;
+
     for (size_t n = 0; n < sizeof good; n++) {   /* cut short */
         fresh();
         desc_n = n;
@@ -296,6 +316,9 @@ int main(void)
         uint8_t *b = malloc(sizeof good);
         memcpy(b, good, sizeof good);
         for (int k = rand() % 6 + 1; k--;) b[(size_t)rand() % sizeof good] = (uint8_t)rand();
+        u.fd = 77;
+        find_clock(b, sizeof good, 1);
+        u.fd = -1;
         if (find_alts(b, sizeof good))
             for (int k = 0; k < 3; k++) assert(!u.alt[k].alt || (u.alt[k].out_max <= 1024 && u.alt[k].out_shift <= 3 && u.alt[k].fb_shift <= 5));
         free(b);

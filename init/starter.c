@@ -22,7 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 9 };
+enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 30 /* looking for a DAC that doesn't answer takes up to 24 */, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 9 };
 
 static double now_s(void)   /* since power-on, as far as Linux knows */
 {
