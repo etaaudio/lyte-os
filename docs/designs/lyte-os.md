@@ -216,7 +216,8 @@ with network interrupts in the wrong state.
 `SO_PREFER_BUSY_POLL` and `SO_BUSY_POLL_BUDGET` = 64 on its connection before it gives up its rights. Each
 10 ms read then restarts the 50 ms limit, so it is never reached.
 
-If the receiver hangs, the starter stops it after 3 seconds and starts it again. If the starter or Linux
+If the receiver hangs, the starter stops it after 30 seconds (a search for a DAC that
+doesn't answer can take 24) and starts it again. If the starter or Linux
 hangs, the Pi's hardware watchdog (a timer that restarts the Pi unless it is reset regularly) restarts the
 Pi after 15 seconds.
 
