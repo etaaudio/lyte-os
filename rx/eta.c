@@ -9,7 +9,7 @@
 #include <string.h>
 
 #define MS 1000000ull
-enum { RING_MS = 600, PEERS = 8, C_GAPS = 0, C_LATE, C_FAR, C_DRY, C_WRONG = 5 };
+enum { RING_MS = 600, LOST_MS = 50, PEERS = 8, C_GAPS = 0, C_LATE, C_FAR, C_DRY, C_WRONG = 5 };
 
 typedef struct {   /* a paired sender */
     rx_addr at;
@@ -43,6 +43,7 @@ static struct {
     bool dry_set, in_gap;
     uint32_t trim;          /* fast mode, after running dry: for so many frames, skip what is too much */
     uint32_t hush;          /* silent frames in this gap so far */
+    uint64_t behind;        /* since when every packet has come too late; 0: they don't */
     int64_t goal;           /* filling a gap: up to this much queued */
     /* received sound by position: base is the next to queue, hi just past the newest */
     uint64_t base, hi;
@@ -198,7 +199,13 @@ static void on_audio(const uint8_t *b, size_t n, uint64_t now)
     uint64_t pos = h.pos, end = pos + h.frames;
     if (!h.frames) return;
     if (end < pos || end > r.base + r.cap) { r.c[C_FAR]++; return; }
-    if (end <= r.base) { r.c[C_LATE]++; return; }
+    if (end <= r.base) {
+        r.c[C_LATE]++;
+        if (!r.behind) r.behind = now;
+        if (now - r.behind >= LOST_MS * MS) end_stream();   /* the sender stood still and is behind for good: all of it would be silent. It starts a new stream */
+        return;
+    }
+    r.behind = 0;
     if (pos < r.base) { s += (r.base - pos) * r.bpf; pos = r.base; }   /* partly late: keep the rest */
     if (end > r.hi) r.hi = end;
     while (pos < end) {
@@ -308,6 +315,7 @@ static void on_open(peer *p, const eta_tlv_index *t, uint64_t now)
         r.base = r.hi = 0;
         r.lead = 0;
         r.goal = 0;
+        r.behind = 0;
         r.in_gap = r.dry_set = false;
         r.hush = r.trim = 0;
         r.last_audio = now;

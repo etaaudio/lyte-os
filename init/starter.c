@@ -87,10 +87,10 @@ static bool put(const char *path, const char *v)
     return ok;
 }
 
-/* The receiver empties the network chip all the time, so its interrupts may wait: up to 500 ms, should it ever stop. */
+/* The receiver empties the network chip all the time, so its interrupts may wait: up to 50 ms, should it ever stop (500 saves nothing, docs/designs/quiet-test.md). */
 static bool network_up(void)
 {
-    if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "500000000")) return false;
+    if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "50000000")) return false;
     struct ifreq r = { .ifr_name = "eth0" };
     int s = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (s < 0) return false;

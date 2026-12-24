@@ -1,10 +1,27 @@
 # The quiet test: which changes are real improvements
 
-* **Status:** built, not run on a Pi yet (2026-12-23). The rules below were set before any result was seen.
+* **Status:** run on a Pi on 2026-12-23; the results are below. The rules were set before any result was seen.
   The owner set rule 1 the same day: "As long as we go down 1, it is an improvement."
 
 One card goes through every version by itself while music plays, changing every 30 seconds. So a busy Mac, the cable and the DAC
 are nearly the same for all of them, and nobody has to swap cards.
+
+## Result, on a Pi 4 with an Eitr 2
+
+At 20/0.5 ms over a cable, 4 windows of 10 s each, nothing missing in any version (`docs/data/quiet-pi-cable-20ms-2026-12-23.csv`):
+
+| Version | Interrupts a second | USB | Ethernet | Timer |
+|---|---|---|---|---|
+| 0/50, 0/500: the sound core collects | **42, 41** | 0 | 22 | 18 |
+| 16/50, 16/500 | 106, 106 | 62 | 22 | 20 |
+| 10/50, 10/500: the main card until now | 142, 143 | 100 | 22 | 19-20 |
+
+- The sound core collects from now on. The network limit stays at 50 ms: 500 changed nothing that isn't chance.
+- 10, 5, 2 and 1 ms over the cable: nothing missing or late in 4 seconds of each (`tests/quick.py`, network limit 50 ms only).
+- Over Wi-Fi every version passed at 20/0.5 ms, and none below. There the new version got stuck: every packet came too late, for whole
+  windows, so nothing but silence can have played. The likely cause: the sender stood still and went on from where it was, which leaves it
+  behind for good. The old versions got out of it because their DAC kept running dry. Now a stream whose packets have all come too late for 50 ms ends, and the
+  sender starts a new one. This was tried in tests only, not on a Pi.
 
 ## What changes
 
