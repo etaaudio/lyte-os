@@ -2,11 +2,11 @@ A small system for the Raspberry Pi 4 with one job: ETA in from a direct network
 
 **Download:** `lyte-os-@V@-card.img.xz`. It starts with a 20 ms buffer.
 
-**Put it on a card:** use a **spare** SD card, as everything on it is erased. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings. Then plug in the DAC and the network cable, and turn the Pi on.
+**Put it on a card:** use a **spare** SD card, as everything on it is erased. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings. Then plug in the DAC and the network cable, **turn the volume right down**, and turn the Pi on.
 
 **You need:** a Raspberry Pi 4, a USB DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer.
 
-**This is a pre-release, for trying out.** The stable version is [1.1.0](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.0).
+**This is a pre-release, for trying out, and only for the Raspberry Pi 4.** The stable version is [1.1.0](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.0). For a HoloAudio Red, take [Lyte OS (red)BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-red-beta) instead.
 
 **New since 1.1.0:**
 
