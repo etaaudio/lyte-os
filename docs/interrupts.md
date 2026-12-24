@@ -146,3 +146,34 @@ Four runs of 10 s each, traced, 44.1 kHz, 20 ms, sends of 0.5 ms, a pretend HAT 
 - The timer's 23 here is not the Pi's 18: with no watchdog or green light in the emulator, the starter wakes 8 times a second, on the Pi once.
   Only a trace on the Pi can name the Pi's timers.
 - Idea for Ethernet, not built: clean up after a report when the next one is sent, and let the chip interrupt only when its queue is full.
+
+## The Ethernet test card, before the Pi (2026-12-24)
+
+Branch `test-ethernet`, not for a release. A minute by turns: 30 s as 1.0, 30 s with sent packets collected when the next one goes out; then core 0's timers by name.
+
+- **QEMU's Pi 4** (the Pi's network chip, no USB): Ethernet 15 a second as 1.0, 4 to 5 with the fix, the same 10 or 11 packets sent. At most 1 sent packet waiting, also in a
+  flood and after 6 s of silence. In the second flood Ethernet was 2,457 a second as 1.0 and under 5 with the fix.
+- **Not tested:** a full send queue with the fix on. The emulated chip sends at once, so it never filled.
+- **Failed first:** the wrong driver name, so the fix could not have been switched on; and a flood check that asked for more answers than the emulated Pi can give.
+- **Whole sound**, on the other emulated computer (another network chip, so this tests the timer list and not the fix): 9 of 10 runs whole. One lost 38 packets when
+  sound and network stopped together for about 65 ms. Then 8 runs beside 8 of 1.0's kernel: all 16 whole. One of 1.0's had a stop of about 200 ms before the music.
+  GitHub's computer pausing fits that, but isn't proven.
+- **Only the Pi can show** the real count, and real music with the fix on.
+
+### On the Pi (2026-12-24)
+
+Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes. Raw: [ethernet-pi-raw.json](designs/ethernet-pi-raw.json).
+The first window after each switch is left out.
+
+| Interrupts a second | As 1.0 | With the fix |
+|---|---|---|
+| **Total** | **51** | **21** |
+| Ethernet | 32 | 2 |
+| Timer | 17.5 | 17.5 |
+
+- 6 windows as 1.0 and 4 with the fix, 10 s each. Nothing missing, late or dry. At most 1 sent packet waiting.
+- The card sent 30 packets a second, not the 20 we expected; who the third is wasn't checked. Ethernet follows the packets, so 1.0's total depends on it, the fix's hardly.
+- **Core 0's timer, by name:** the tick 15.8 a second; `rcu_preempt` 4; the starter 1; six others 1 or less each. `tcp_orphan_update` 4 and `vmstat_shepherd` 1 only run
+  when something else has woken the core, which is why turning the first one off changed nothing before.
+- The likely reason for the tick, read in the code and not yet measured: core 0 can't stop its tick while clean-ups (RCU callbacks) wait. The next card, branch
+  `test-timer`, saves those up (`RCU_LAZY`, `rcu_nocbs=0-1`).
