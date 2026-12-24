@@ -118,13 +118,11 @@ The send cycle doesn't change it (0.125 and 4 ms: the same), so it isn't the mus
 chip's interrupts off. Likely, not measured: about 20 a second are the 50 ms limit on keeping them off (`gro_flush_timeout`), and the rest
 the Pi's own reports to the sender leaving. In normal mode those fall together with the shared wake-up more often.
 
-## Trying: a quiet Pi (branch quiet-cores, 2026-12-23, not measured on a Pi yet)
-
-On top of USB reports every 16 ms (measured: 100-112 in all: USB 62-63, Ethernet 18-22, timer 16-26):
+## The sound core collects (2026-12-23)
 
 - **USB:** the sound core never sleeps, so it collects finished sound itself, once a millisecond. The chip is told not to interrupt for
   it (`kernel/0004-*.patch`). If nobody collects for 50 ms, new sound interrupts again. Plugging, unplugging and running dry always do.
-- **Ethernet and timer:** the limit on keeping the network chip quiet goes from 50 to 500 ms. Both were near 20 a second, which is
-  what 50 ms gives; that this is the cause is a guess.
+- **On the Pi:** 142 before, 41-42 after; reports every 16 ms gave 106. Nothing missing in 10 minutes. `docs/designs/quiet-test.md`.
+- **Ethernet and timer:** keeping the network chip quiet for 500 ms instead of 50 changed neither (22 and 18), so the guess above, that
+  the limit causes them, was wrong. It stays at 50.
 - `core1` in the list counts the interrupts that reach the sound core. It takes the place of `stops`.
-- Guess: 10 to 40 in all. Still to try after this: which core gets what is left, and one core against two.
