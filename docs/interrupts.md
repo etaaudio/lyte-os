@@ -177,3 +177,14 @@ The first window after each switch is left out.
   when something else has woken the core, which is why turning the first one off changed nothing before.
 - The likely reason for the tick, read in the code and not yet measured: core 0 can't stop its tick while clean-ups (RCU callbacks) wait. The next card, branch
   `test-timer`, saves those up (`RCU_LAZY`, `rcu_nocbs=0-1`).
+
+### The timer test card, before the Pi (2026-12-24)
+
+Branch `test-timer`, not for a release: the Ethernet fix always on, and the kernel's clean-ups (RCU) at once or saved up, by turns.
+
+- **QEMU's Pi 4:** about 105 interrupts a second at once, 59 saved up. Its timer is far busier than a Pi's.
+- **Whole sound, GitHub,** core 0's clock a second, mean of 10 runs each: 13.8 at once, 8.8 saved up. Total without USB 26 and 21 (no Ethernet fix there: another network chip).
+- **Sound lost:** switching every 10 s, 1 run of 8 (55 packets in 5 s, while saved up); 1.0's kernel beside it 0 of 8. Then 10 runs saved up throughout: 0. At once throughout: 1 of 10 (4 ms).
+  So the clean-ups are not the likely cause.
+- **Not settled:** the test cards' kernel lost sound in 3 of 36 runs, 1.0's in 0 of 24 with this layout. That could be chance, or the list of timers, which only the test cards have.
+- **Not explained:** in the first emulator check both runs, side by side on a busy Mac, sent about 4 of 10 reports fewer in the window after the switch. It didn't come back in 3 later switches.
