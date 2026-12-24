@@ -1,0 +1,64 @@
+# Lyte OS's cores used in several ways while music comes over the network, in an emulator. docs/designs/core-layouts.md. Makes no card and no release.
+name: Core layouts
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tests/cores/**", ".github/workflows/cores.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cores-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive, persist-credentials: false }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            cores-out/Image
+            cores-out/gen_init_cpio
+          key: cores-${{ hashFiles('kernel/**', 'build.sh', 'tests/cores/kernel.sh', 'tests/cores/qemu_limit.py') }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends build-essential bison flex bc libssl-dev python3 clang lld llvm >/dev/null
+          bash tests/cores/kernel.sh "$RUNNER_TEMP/w"
+      - uses: actions/upload-artifact@v7
+        with: { name: kernel, path: "cores-out/Image\ncores-out/i.cpio", retention-days: 7 }
+  layout:
+    name: ${{ matrix.k }}, round ${{ matrix.round }}
+    needs: kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        k: [card, "1.0"]   # 1.0: the kernel of the core-layouts run, for comparison
+        l:
+          - { n: "2 cores one for sound, busy (1.0)", c: 2, s: "lyte.fast=1 isolcpus=1 nohz_full=1" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive, persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-arm ipxe-qemu >/dev/null
+      - uses: actions/download-artifact@v8
+        with: { name: kernel, path: run, github-token: "${{ github.token }}", run-id: "${{ matrix.k == 'card' && github.run_id || '51629772113' }}" }
+      - run: |
+          c=eta-protocol/common
+          git clone -q https://github.com/etaaudio/eta-sender s && git -C s checkout -q "$(sed -n 's/^SENDER=\([0-9a-f]*\).*/\1/p' build.sh)"
+          rm -rf s/eta-protocol && ln -s ../eta-protocol s/eta-protocol
+          (cd s/linux && p=../eta-protocol/common && gcc -O2 -std=c11 -D_GNU_SOURCE -I$p eta-send/{main,net_tx,net_tx_udp,status,player}.c ../tests/stub_drv.c \
+              $p/eta_{conf,proto,timeline,clock,testsignal,format,decode,flac}.c -o ../../run/eta-send -lm -lpthread)
+          gcc -O2 -std=gnu11 -Wall -Wextra -Werror -I$c tests/cores/heard.c $c/eta_{testsignal,proto}.c -o run/heard
+      - env: { NAME: "${{ matrix.l.n }}", CORES: "${{ matrix.l.c }}", LINE: "${{ matrix.l.s }}${{ matrix.k == 'card' && ' rcu_nocbs=0-1' || '' }}" }
+        run: |
+          cd run && sudo bash ../tests/cores/run.sh "$NAME" "$CORES" "$LINE" 2>&1 | tee results.txt
+          grep '^RESULT' results.txt >>"$GITHUB_STEP_SUMMARY"
+          grep -q '^RESULT {' results.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "${{ matrix.k }} ${{ matrix.round }}", path: "run/results.txt\nrun/console.txt\nrun/sender.log\nrun/heard.log", if-no-files-found: ignore, retention-days: 30 }
