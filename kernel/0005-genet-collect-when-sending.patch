@@ -1,0 +1,52 @@
+genet: collect sent packets when the next one goes out
+
+Lyte OS sends some 20 to 30 small reports a second, and each brought an interrupt of its own. On a Pi 4: 32 a second to 2.
+A full queue still gets its interrupt.
+
+diff -ur a/drivers/net/ethernet/broadcom/genet/bcmgenet.c b/drivers/net/ethernet/broadcom/genet/bcmgenet.c
+--- a/drivers/net/ethernet/broadcom/genet/bcmgenet.c
++++ b/drivers/net/ethernet/broadcom/genet/bcmgenet.c
+@@ -2035,7 +2035,9 @@
+ 
+ 	if (work_done == 0) {
+ 		napi_complete(napi);
+-		bcmgenet_tx_ring_int_enable(ring);
++		/* Lyte OS: only a full queue waits for an interrupt; bcmgenet_xmit() turns it on when it stops the queue */
++		if (netif_tx_queue_stopped(netdev_get_tx_queue(ring->priv->dev, ring->index)))
++			bcmgenet_tx_ring_int_enable(ring);
+ 
+ 		return 0;
+ 	}
+@@ -2145,9 +2147,12 @@
+ 	nr_frags = skb_shinfo(skb)->nr_frags;
+ 
+ 	spin_lock(&ring->lock);
++	/* Lyte OS: what was sent before is collected now, not at an interrupt of its own */
++	__bcmgenet_tx_reclaim(dev, ring);
+ 	if (ring->free_bds <= (nr_frags + 1)) {
+ 		if (!netif_tx_queue_stopped(txq))
+ 			netif_tx_stop_queue(txq);
++		bcmgenet_tx_ring_int_enable(ring);
+ 		ret = NETDEV_TX_BUSY;
+ 		goto out;
+ 	}
+@@ -2228,6 +2233,7 @@
+ 
+ 	bcmgenet_hide_tsb(skb);
+ 	skb_tx_timestamp(skb);
++	skb_orphan(skb);	/* it may stay until the next one: its sender must not wait for it */
+ 
+ 	/* Decrement total BD count and advance our write pointer */
+ 	ring->free_bds -= nr_frags + 1;
+@@ -2236,8 +2242,10 @@
+ 
+ 	netdev_tx_sent_queue(txq, GENET_CB(skb)->bytes_sent);
+ 
+-	if (ring->free_bds <= (MAX_SKB_FRAGS + 1))
++	if (ring->free_bds <= (MAX_SKB_FRAGS + 1)) {
+ 		netif_tx_stop_queue(txq);
++		bcmgenet_tx_ring_int_enable(ring);
++	}
+ 
+ 	if (!netdev_xmit_more() || netif_xmit_stopped(txq))
+ 		/* Packets are ready, update producer index */

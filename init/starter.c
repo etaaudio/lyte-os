@@ -22,7 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 10 };
+enum { RX_USER = 1000, RX_NUMBERS_FD = 0, RX_ALIVE_FD = 3, HANG_S = 3, WATCHDOG_S = 15, FIND_S = 5, COUNT_S = 10, USB_GONE_S = 9 };
 
 static double now_s(void)   /* since power-on, as far as Linux knows */
 {
@@ -87,7 +87,7 @@ static bool put(const char *path, const char *v)
     return ok;
 }
 
-/* The receiver empties the network chip every 10 ms, so its interrupts may wait up to 50 ms. */
+/* The receiver empties the network chip all the time, so its interrupts may wait: up to 50 ms, should it ever stop (500 saves nothing, docs/designs/quiet-test.md). */
 static bool network_up(void)
 {
     if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "50000000")) return false;
@@ -127,12 +127,14 @@ static void give_dac(void)
 /* Interrupts by source, all cores together. */
 enum { SOURCES = 48 };
 typedef struct { char name[16]; unsigned long long n; } source;
+static unsigned long long sound_core;   /* all that reached core 1, which plays */
 
 /* Adds up the kernel's list, b (it is cut up). "Err" lines count faults, not interrupts. */
 static void sources(char *b, source s[SOURCES])
 {
     int cores = 0;
     memset(s, 0, SOURCES * sizeof *s);
+    sound_core = 0;
     char *save, *line = strtok_r(b, "\n", &save);
     for (char *p = line; p && (p = strstr(p, "CPU")); p += 3) cores++;
     while ((line = strtok_r(NULL, "\n", &save))) {
@@ -144,6 +146,7 @@ static void sources(char *b, source s[SOURCES])
             unsigned long long v = strtoull(p, &e, 10);
             if (e == p) break;
             n += v;
+            if (i == 1) sound_core += v;
         }
         line += strspn(line, " ");
         char *w = strrchr(p, ' ');   /* a device's name comes last; the cores' own signals go by their label */
@@ -159,6 +162,7 @@ static double interrupts(double seconds, char *top, size_t cap)
     static char b[32768];
     static source was[SOURCES], now[SOURCES];
     double sum = 0, each[SOURCES] = { 0 };
+    unsigned long long c0 = sound_core;
     top[0] = 0;
     memcpy(was, now, sizeof was);
     if (!slurp("/proc/interrupts", b, sizeof b)) return 0;
@@ -175,15 +179,14 @@ static double interrupts(double seconds, char *top, size_t cap)
         if (each[m] >= .5) snprintf(top + n, cap - n, "%s%s:%.0f", n ? "," : "", now[m].name, each[m]);
         each[m] = 0;
     }
-    static unsigned long long rests, stops;   /* how often the processor rested, and how often Linux's clock then stopped too */
-    unsigned long long r0 = rests, s0 = stops;
+    static unsigned long long rests;   /* how often the first core rested */
+    unsigned long long r0 = rests;
     static char tl[32768];
     char *p;
     if (slurp("/proc/timer_list", tl, sizeof tl) && (p = strstr(tl, ".idle_calls")) && (p = strchr(p, ':'))) {
         rests = strtoull(p + 1, NULL, 10);
-        if ((p = strstr(p, ".idle_sleeps")) && (p = strchr(p, ':'))) stops = strtoull(p + 1, NULL, 10);
         size_t n = strlen(top);
-        snprintf(top + n, cap - n, "%srests:%.0f,stops:%.0f", n ? "," : "", (double)(rests - r0) / seconds, (double)(stops - s0) / seconds);
+        snprintf(top + n, cap - n, "%srests:%.0f,core1:%.0f", n ? "," : "", (double)(rests - r0) / seconds, (double)(sound_core - c0) / seconds);
     }
     return sum;
 }
@@ -205,6 +208,21 @@ static long kb(const char *path, const char *key)   /* a "Key:  123 kB" line; 0:
     return slurp(path, b, sizeof b) && (p = strstr(b, key)) ? strtol(p + strlen(key), NULL, 10) : 0;
 }
 
+/* The test card (lyte.test=quiet) goes through these by itself while music plays, so all of them meet the same conditions.
+ * usb: ms between the USB chip's reports, "0": the sound core collects them. net: ms the network chip may stay quiet. */
+static const struct { const char *usb, *net; } ways[] = { { "10", "50" }, { "16", "50" }, { "0", "50" }, { "10", "500" }, { "16", "500" }, { "0", "500" } };
+enum { WAYS = sizeof ways / sizeof *ways, WINDOWS = 3 };   /* windows of COUNT_S for each; tests/quiet.py leaves the first one out */
+static int way = -1;   /* -1: not the test card */
+static unsigned window;
+
+static bool go(int w)
+{
+    char net[16];
+    snprintf(net, sizeof net, "%s000000", ways[w].net);
+    way = w;
+    return put("/sys/module/xhci_hcd/parameters/lyte_report", ways[w].usb) && put("/sys/class/net/eth0/gro_flush_timeout", net);
+}
+
 static int numbers[2] = { -1, -1 };   /* a pipe: the owner's figures, for the receiver to pass on to the senders */
 
 /* The figures of the last few seconds. Shown in eta-tui beside the DAC's name, so at most 64 letters a line and no spaces in it. */
@@ -215,7 +233,8 @@ static void report(double seconds, double ready, pid_t rx, bool log)
     long all = kb("/proc/meminfo", "MemTotal:");
     double used = (double)(all - kb("/proc/meminfo", "MemAvailable:")) / 1024;
     int n = programs(), k = snprintf(t, sizeof t, "interrupts/s:%.0f,memory:%.1fMB,programs:%d", each, used, n);
-    if (ready > 0) k += snprintf(t + k, sizeof t - (size_t)k, ",started-in:%.1fs", ready);
+    if (way >= 0) k = snprintf(t, sizeof t, "interrupts/s:%.0f,memory:%.1fMB,test:%s/%s,n:%u", each, used, ways[way].usb, ways[way].net, ++window);
+    else if (ready > 0) k += snprintf(t + k, sizeof t - (size_t)k, ",started-in:%.1fs", ready);
     snprintf(t + k, sizeof t - (size_t)k, " %s", top);   /* a second line */
     if (write(numbers[1], t, strlen(t)) < 0 && errno != EAGAIN) say("could not pass the figures on");   /* full: the receiver is busy */
     if (!log) return;
@@ -245,6 +264,16 @@ static pid_t start_receiver(int *alive)
     return pid;
 }
 
+/* Has the USB chip stopped for good? Its own hub (1-1) is gone, and USB_GONE_S have passed since the receiver last reported with the
+ * hub there. The receiver goes quiet at once when the DAC goes, the hub only 5 s later, when Linux gives up on the chip. */
+static bool usb_gone(bool hub, bool report, double t)
+{
+    static bool was;   /* never on a computer without one */
+    static double fine;
+    if (hub && (report || !was)) { was = true; fine = t; }
+    return was && !hub && t - fine >= USB_GONE_S;
+}
+
 int main(void)
 {
     if (getpid() != 1) { fprintf(stderr, "starter: only runs as the first program\n"); return 2; }
@@ -270,11 +299,12 @@ int main(void)
     slurp("/sys/devices/system/cpu/online", b, sizeof b);
     b[strcspn(b, "\n")] = 0;
     char line[4096] = "";
+    bool one = false;
     slurp("/proc/cmdline", line, sizeof line);
     if (strstr(line, "lyte.test=usb") || strstr(line, "lyte.fast=1")) {   /* fast mode and the USB test card: a second core for sound alone */
         if (strcmp(b, "0-1")) { say("FAIL two cores: cores %s are on", b); ok = false; }
         else say("ok two cores");
-    } else if (strcmp(b, "0")) { say("FAIL one core: cores %s are on; is maxcpus=1 in lyte.txt?", b); ok = false; }
+    } else if (one = true, strcmp(b, "0")) { say("FAIL one core: cores %s are on; is maxcpus=1 in lyte.txt?", b); ok = false; }
     else say("ok one core");
 
     if (wait_for("/sys/class/net/eth0") && network_up()) say("ok network port");
@@ -282,6 +312,7 @@ int main(void)
     if (wait_for(DAC_UP)) say("ok " DAC_WHAT);
     else { say("FAIL " DAC_WHAT); ok = false; }
     give_dac();
+    if (strstr(line, "lyte.test=quiet") && !go(0)) say("FAIL test: could not change the settings");
 
     if (pipe2(numbers, O_CLOEXEC | O_NONBLOCK)) { say("FAIL pipe"); ok = false; }
     pid_t rx = -1;
@@ -289,8 +320,6 @@ int main(void)
     bool seen = false, good = false, on = false;   /* good: the receiver has the DAC playing */
     double heard = 0, retry = 0, fed = -1, count_from = 0, ready = 0;   /* ready: when the DAC first played */
     bool log = true;
-    int chip = 0;   /* chip: seconds since the USB chip's own hub went away; 0: it never was there, or is */
-    bool hub = false;
     for (;;) {
         double t = now_s();
         if (!good) give_dac();   /* the DAC may have just come up: don't keep it waiting */
@@ -298,8 +327,8 @@ int main(void)
             fed = t;
             if (dog >= 0 && write(dog, "", 1) != 1) say("could not feed the watchdog");
             give_dac();
-            if (!access("/sys/bus/usb/devices/1-1", F_OK)) { hub = true; chip = 0; }
-            else if (hub && ++chip == USB_GONE_S) {   /* nothing on USB can come back until the Pi starts again */
+            bool hub = !access("/sys/bus/usb/devices/1-1", F_OK);
+            if (usb_gone(hub, false, t)) {   /* nothing on USB can come back until the Pi starts again */
                 say("USB chip stopped: starting again");
                 reboot(RB_AUTOBOOT);
             }
@@ -323,6 +352,7 @@ int main(void)
                 if (n > 0) {
                     bool g = beat[n - 1] == 'd';
                     heard = t;
+                    usb_gone(hub, true, t);
                     if (!seen || g != good) {
                         say("%s, programs running: %d", !ok ? "NOT READY, see FAIL above" : g ? "READY" : "NOT READY, no working DAC", programs());
                         interrupts(1, (char[8]){ 0 }, 8);   /* count from here */
@@ -342,6 +372,11 @@ int main(void)
             if (count_from > 0 && t - count_from >= COUNT_S) {
                 report(t - count_from, ready, rx, log);
                 log = false;   /* to serial once, or its own interrupts would count */
+                if (way >= 0 && window % WINDOWS == 0) {
+                    do way = (way + 1) % WAYS; while (one && strcmp(ways[way].usb, "10"));   /* on one core it sleeps until a report: 10 ms at most */
+                    if (!go(way)) say("could not change to usb %s, net %s", ways[way].usb, ways[way].net);
+                    if (!good) say("test: usb %s, net %s", ways[way].usb, ways[way].net);
+                }
                 count_from = t;
             }
         }

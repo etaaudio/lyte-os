@@ -108,8 +108,8 @@ static void check_dac(void)   /* once a second */
     uint64_t t = now_ns() - from;
     if (t < 1000 * MS) return;
     const usb_stats *c = usb_count();
-    double fps = (double)(c->frames - was.frames) * 1e9 / (double)t;   /* seen in 10 ms steps, so within 2% */
-    bool ok = fps > dac_rate * .98 && fps < dac_rate * 1.02 && c->bad == was.bad && (s.fast || c->dry == was.dry) && c->feedback != was.feedback;
+    double fps = (double)(c->frames - was.frames) * 1e9 / (double)t;   /* seen in 16 ms steps, so within 3% */
+    bool ok = fps > dac_rate * .97 && fps < dac_rate * 1.03 && c->bad == was.bad && (s.fast || c->dry == was.dry) && c->feedback != was.feedback;
     if (ok != said) printf("receiver: DAC %s: %.0f samples a second, %u bad, %u dry, %u feedback\n", ok ? "good" : "NOT good",
                            fps, c->bad - was.bad, c->dry - was.dry, c->feedback - was.feedback);
     said = ok;
@@ -145,7 +145,7 @@ int main(void)
     } else printf("receiver: name %s, buffer %u ms, user %u\n", s.name, s.buffer_ms, (unsigned)getuid());
 
     bool dac = false;
-    uint64_t look = 0;
+    uint64_t look = 0, tell = now_ns() + 1000 * MS;
     for (int tries = 0;;) {
         if (dac && !usb_collect()) {   /* look for it again; the senders stay paired */
             usb_close();
@@ -159,6 +159,7 @@ int main(void)
         rx_addr a;
         while (net_next(b, sizeof b, &n, &a)) rx_packet(b, n, &a, now_ns());
         uint64_t now = now_ns();
+        if (!dac && now >= tell) { tell = now + 1000 * MS; beat('n'); }   /* before every search too: one can wait seconds for a DAC that doesn't answer */
         if (now >= look) {   /* ten times a second */
             look = now + 95 * MS;
             if (!net_cable()) rx_cable_out();
@@ -170,7 +171,6 @@ int main(void)
                     rx_dac(why, NULL, 0);
                 }
                 if (++tries == 30) printf("receiver: no suitable DAC found, still looking\n");
-                if (tries % 10 == 9) beat('n');
             }
         }
         uint8_t *p;
