@@ -174,6 +174,31 @@ static void fast(unsigned buffer_us, uint16_t cycle, unsigned late, int at, int 
     res.gaps = r.c[C_GAPS]; res.late = r.c[C_LATE]; res.level = levels / nl;
 }
 
+#define BLOCK(us, now) do { uint8_t v_[4]; eta_put32(v_, us); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BLOCK_US, v_, 4); post(&pc, now); } while (0)
+/* USB blocks of `us`: 0.5 ms sends, looked at every 0.1 ms, the PC silent for `pause` ms once; the gaps heard */
+static unsigned blocks(unsigned buffer, unsigned us, int pause)
+{
+    static uint8_t o[480 * 4];
+    fresh(buffer); rx_fast(buffer * 1000); rx_blocks(125); rx_most_block(10000);
+    hello(&pc, 1, 1, 0);
+    BLOCK(us, 1); assert(rx_block() == us);
+    open_as(&pc, 5, ETA_FMT_S16_LE, 48000, 1, 500, 0);
+    uint32_t n = us * 48 / 1000, most = us >= 2000 ? 32000 / us : 16000 / us;
+    uint64_t dry = 0, sent = 0;   /* dry: when the DAC runs out, ns */
+    for (uint64_t now = MS; now < 2000 * MS; now += MS / 10) {
+        uint64_t t = now / (MS / 10);
+        if (t % 5 == 0 && !(t >= 10000 && t < 10000 + (uint64_t)pause * 10))
+            for (; sent < (t - 5) / 5 * 24; sent += 24) sound(&pc, 5, sent, 24, now);
+        for (;;) {
+            uint64_t left = dry > now ? dry - now : 0;
+            if (left > (uint64_t)(most - 1) * us * 1000 || !rx_take(o, n, (int64_t)left)) break;
+            dry = (left ? dry : now) + (uint64_t)us * 1000;
+        }
+        rx_tick(now, dry > now ? (int64_t)(dry - now) : 0, 0);
+    }
+    return r.c[C_GAPS];
+}
+
 int main(void)
 {
     /* pairing */
@@ -327,7 +352,6 @@ int main(void)
     assert(code() == ETA_ERR_BAD_PACKET_SIZE);
 
     /* USB blocks: only where the program can change them; automatic, asked for, refused, and automatic again */
-#define BLOCK(us, now) do { uint8_t v_[4]; eta_put32(v_, us); eta_ctrl_begin(m, sizeof m, ETA_T_SET, 7); PUT(ETA_TAG_BLOCK_US, v_, 4); post(&pc, now); } while (0)
 #define SAYS(used, asked) assert(rx_block() == used && eta_get32(last(ETA_T_CAPS, ETA_TAG_BLOCK_US)) == used && eta_get32(last(ETA_T_CAPS, ETA_TAG_BLOCK_US) + 4) == asked)
     fresh(20);
     hello(&pc, 1, 1, 0);
@@ -351,8 +375,22 @@ int main(void)
     assert(rx_block() == 2000);   /* by the buffer, unless the program has its own usual one */
     rx_usual_block(125); assert(rx_block() == 125);
     BLOCK(1000, 1); hello(&pc, 1, 1, 0); BLOCK(1000, 2000 * MS); SAYS(1000, 1000);
+    BLOCK(5000, 4000 * MS); assert(code() == ETA_ERR_BAD_SETTING && !last(ETA_T_CAPS, ETA_TAG_BLOCK_MAX_US));   /* 5 ms: only where the program takes it */
+    rx_most_block(5000); hello(&pc, 1, 1, 0); assert(eta_get32(last(ETA_T_CAPS, ETA_TAG_BLOCK_MAX_US)) == 5000);
+    BLOCK(5000, 6000 * MS); SAYS(5000, 5000);
+    rx_most_block(10000); BLOCK(10000, 7000 * MS); SAYS(10000, 10000);
+    rx_most_block(0); BLOCK(1000, 8000 * MS); SAYS(1000, 1000);
     rx_blocks(1000);   /* a DAC of USB 1: a packet every ms */
     BLOCK(500, 11000 * MS); assert(code() == ETA_ERR_BAD_SETTING && rx_block() == 1000);
+
+    for (unsigned k = 0; k < 5; k++) {
+        static const unsigned c[][2] = { { 20, 2000 }, { 20, 5000 }, { 20, 10000 }, { 10, 5000 }, { 50, 10000 } };
+        assert(!blocks(c[k][0], c[k][1], 0));
+        int most = 0;
+        while (most < 60 && !blocks(c[k][0], c[k][1], most + 1)) most++;
+        printf("%u ms buffer, USB blocks of %u ms: no gaps, the PC may pause for %d ms\n", c[k][0], c[k][1] / 1000, most);
+        assert(most >= (int)(c[k][0] - c[k][1] / 1000) - 3);
+    }
 
     /* the Pi's figures: beside the DAC's name, sent once each, and no trouble for music that is playing */
     fresh(20);
