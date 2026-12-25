@@ -149,7 +149,7 @@ int main(void)
     } else printf("receiver: name %s, buffer %u ms, user %u\n", s.name, s.buffer_ms, (unsigned)getuid());
 
     bool dac = false;
-    uint64_t look = 0;
+    uint64_t look = 0, tell = now_ns() + 1000 * MS;
     for (int tries = 0;;) {
         if (dac && !usb_collect()) {   /* look for it again; the senders stay paired */
             usb_close();
@@ -164,6 +164,7 @@ int main(void)
         while (net_next(b, sizeof b, &n, &a)) rx_packet(b, n, &a, now_ns());
         if (dac && s.fast && block != rx_block() && !dac_start(dac_bytes, dac_rate)) continue;   /* `eta rx usb`; false: usb_collect sees it */
         uint64_t now = now_ns();
+        if (!dac && now >= tell) { tell = now + 1000 * MS; beat('n'); }   /* before every search too: one can wait seconds for a DAC that doesn't answer */
         if (now >= look) {   /* ten times a second */
             look = now + 95 * MS;
             if (!net_cable()) rx_cable_out();
@@ -175,7 +176,6 @@ int main(void)
                     rx_dac(why, NULL, 0);
                 }
                 if (++tries == 30) printf("receiver: no suitable DAC found, still looking\n");
-                if (tries % 10 == 9) beat('n');
             }
         }
         uint8_t *p;
