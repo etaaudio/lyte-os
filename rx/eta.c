@@ -271,7 +271,7 @@ bool rx_take(uint8_t *o, uint32_t n, int64_t left_ns)
     uint32_t quiet = r.lead < n ? r.lead : n, want = n - quiet, run = 0;
     bool last = !r.open && r.hi - r.base <= want;   /* closed, and this is the end of it */
     if (last) want = (uint32_t)(r.hi - r.base);
-    while (run < want && have[(r.base + run) % r.cap]) run++;
+    for (uint32_t i = (uint32_t)(r.base % r.cap); run < want && have[i]; run++) if (++i == r.cap) i = 0;
     if (run < want) {   /* some is missing: wait for it as long as the queue lasts */
         /* fast mode: as little as possible while packets may only be late, or the next ones would be too late as well */
         bool over = r.in_gap && (!r.fast || r.hush > r.rate / 100);
@@ -280,6 +280,13 @@ bool rx_take(uint8_t *o, uint32_t n, int64_t left_ns)
     }
     r.lead -= quiet;
     o += (size_t)quiet * r.bpf;
+    while (run == want && want && !r.trim) {   /* all there: in one or two pieces */
+        uint32_t i = (uint32_t)(r.base % r.cap), k = r.cap - i < want ? r.cap - i : want;
+        memcpy(o, ring + (size_t)i * r.bpf, (size_t)k * r.bpf);
+        memset(have + i, 0, k);
+        r.base += k; o += (size_t)k * r.bpf; run = want -= k;
+        r.in_gap = false; r.hush = 0;
+    }
     for (uint32_t k = 0; k < want; k++, r.base++, o += r.bpf) {
         uint32_t i = (uint32_t)(r.base % r.cap);
         if (have[i]) memcpy(o, ring + (size_t)i * r.bpf, r.bpf);
