@@ -21,7 +21,7 @@ typedef struct {   /* a paired sender */
 static struct {
     char name[33], dac[64], numbers[65], from[65];
     unsigned buffer_us, nf;
-    unsigned block_least, block_us, block_usual;   /* USB blocks: the smallest there can be, 0 = they are fixed; the one asked for, 0 = automatic; what automatic is, 0 = by the buffer */
+    unsigned block_most, block_least, block_us, block_usual;   /* USB blocks: the smallest there can be, 0 = they are fixed; the one asked for, 0 = automatic; what automatic is, 0 = by the buffer */
     bool fast;
     uint8_t id[ETA_DEVID_LEN];
     uint16_t epoch;
@@ -82,6 +82,7 @@ void rx_fast(unsigned buffer_us) { r.fast = true; r.buffer_us = buffer_us; }
 
 void rx_blocks(unsigned least_us) { r.block_least = least_us; }
 void rx_usual_block(unsigned us) { r.block_usual = us; }
+void rx_most_block(unsigned us) { r.block_most = us; }
 
 unsigned rx_block(void)
 {
@@ -132,6 +133,7 @@ static void send_caps(const peer *to)
         eta_put32(us, rx_block());
         eta_put32(us + 4, r.block_us);
         ADD(ETA_TAG_BLOCK_US, us, 8);
+        if (r.block_most) add32(ETA_TAG_BLOCK_MAX_US, r.block_most);
     }
     if (r.numbers[0]) {   /* ETA's list of DACs: ours alone, with the Pi's figures where its address would be */
         uint8_t o[256];
@@ -410,8 +412,8 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
         for (int i = 0; i < r.np; i++) send_caps(&r.p[i]);
     } else if (h.type == ETA_T_SET && r.block_least && (v = field(&t, ETA_TAG_BLOCK_US, 4))) {   /* `eta rx usb`; kept until the power goes off */
         unsigned us = eta_get32(v), was = rx_block();
-        if (us && (!eta_block_ok(us) || us < r.block_least || us * 2 > r.buffer_us)) {
-            send_error(p, ETA_ERR_BAD_SETTING, "USB block: too small for the DAC, or over half the buffer", now);
+        if (us && (!eta_block_ok(us) || us < r.block_least || us > (r.block_most ? r.block_most : 2000) || us * 2 > r.buffer_us)) {
+            send_error(p, ETA_ERR_BAD_SETTING, "USB block: not one this receiver and DAC take, or over half the buffer", now);
             return;
         }
         r.block_us = us;
