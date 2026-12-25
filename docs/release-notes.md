@@ -1,6 +1,11 @@
-**For the HoloAudio Red only, and not yet tried on a real one.** For a Raspberry Pi 4, use [Lyte OS 1.1.0](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.0). This is a home-made beta: HoloAudio didn't make or approve it.
+**For the HoloAudio Red only, and not yet tried on a real one.** For a Raspberry Pi 4, use [Lyte OS 1.1.1](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1). This is a home-made beta: HoloAudio didn't make or approve it.
 
 Lyte OS turns the Red into an ETA receiver: music from ETA on a computer goes over the network, bit-perfect, to the Red's own outputs (I2S, AES, coax, optical). It speaks ETA @ETA@.
+
+**New since the first Red beta:** the same fixes as Lyte OS 1.1.1, neither tried on a real device yet.
+
+- **Clock:** some DACs have more than one clock input. Lyte OS always took the first; now it asks which one is in use.
+- **A DAC that doesn't answer:** looking for it no longer makes the receiver restart again and again, which also lost the pairing with every sender. In return, a receiver that is truly stuck is restarted after 30 seconds instead of 3.
 
 **Before you start**
 
@@ -9,7 +14,7 @@ Lyte OS turns the Red into an ETA receiver: music from ETA on a computer goes ov
 
 **Steps**
 
-1. Download `lyte-os-red-beta-card.img.xz`. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings.
+1. Download `lyte-os-red-beta.2-card.img.xz`. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings.
 2. Turn the Red off and unplug it. Swap the microSD card.
 3. Unplug USB-IN, leave USB-OUT empty, and plug in the network cable.
 4. **Turn the volume right down.** Plug the Red in and turn it on.
