@@ -21,6 +21,7 @@ typedef struct {   /* a paired sender */
 static struct {
     char name[33], dac[64], numbers[65], from[65];
     unsigned buffer_us, nf;
+    unsigned block_least, block_us, block_usual;   /* USB blocks: the smallest there can be, 0 = they are fixed; the one asked for, 0 = automatic; what automatic is, 0 = by the buffer */
     bool fast;
     uint8_t id[ETA_DEVID_LEN];
     uint16_t epoch;
@@ -79,6 +80,15 @@ void rx_init(const char *name, unsigned buffer_ms, const uint8_t id[ETA_DEVID_LE
 
 void rx_fast(unsigned buffer_us) { r.fast = true; r.buffer_us = buffer_us; }
 
+void rx_blocks(unsigned least_us) { r.block_least = least_us; }
+void rx_usual_block(unsigned us) { r.block_usual = us; }
+
+unsigned rx_block(void)
+{
+    unsigned us = r.block_us && r.block_us * 2 <= r.buffer_us ? r.block_us : r.block_usual ? r.block_usual : r.buffer_us < RX_BUFFER_MIN * 1000 ? 125 : 2000;
+    return us < r.block_least ? r.block_least : us;
+}
+
 /* ---- sending ---- */
 #define ADD(tag, p, n) eta_ctrl_add_tlv(out, sizeof out, (tag), (p), (uint8_t)(n))
 static void add16(uint8_t tag, uint16_t v) { uint8_t b[2]; eta_put16(b, v); ADD(tag, b, 2); }
@@ -116,6 +126,12 @@ static void send_caps(const peer *to)
         eta_put32(us, r.buffer_us);
         eta_put32(us + 4, RX_FAST_MIN);
         ADD(ETA_TAG_BUFFER_US, us, 8);
+    }
+    if (r.block_least) {
+        uint8_t us[8];
+        eta_put32(us, rx_block());
+        eta_put32(us + 4, r.block_us);
+        ADD(ETA_TAG_BLOCK_US, us, 8);
     }
     if (r.numbers[0]) {   /* ETA's list of DACs: ours alone, with the Pi's figures where its address would be */
         uint8_t o[256];
@@ -390,6 +406,16 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
         }
         if (us != r.buffer_us) end_stream();   /* the sender starts it again, at the new level */
         r.buffer_us = us;
+        if (r.block_us * 2 > us) r.block_us = 0;
+        for (int i = 0; i < r.np; i++) send_caps(&r.p[i]);
+    } else if (h.type == ETA_T_SET && r.block_least && (v = field(&t, ETA_TAG_BLOCK_US, 4))) {   /* `eta rx usb`; kept until the power goes off */
+        unsigned us = eta_get32(v), was = rx_block();
+        if (us && (!eta_block_ok(us) || us < r.block_least || us * 2 > r.buffer_us)) {
+            send_error(p, ETA_ERR_BAD_SETTING, "USB block: too small for the DAC, or over half the buffer", now);
+            return;
+        }
+        r.block_us = us;
+        if (rx_block() != was) end_stream();   /* the program changes the DAC's queue, and the sender starts again */
         for (int i = 0; i < r.np; i++) send_caps(&r.p[i]);
     }
 }

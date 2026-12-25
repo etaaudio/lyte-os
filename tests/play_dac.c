@@ -32,6 +32,7 @@ uint64_t now_ns(void)
 }
 bool usb_open(void) { return true; }
 bool usb_fast(void) { piece = 125000; part_of = 8000; return fast = true; }
+void usb_block(unsigned us) { piece = us * 1000ull; part_of = 1e6 / us; }
 bool usb_settle(void) { return true; }
 const char *usb_name(void) { return "Pretend DAC"; }
 const char *usb_why(void) { return ""; }
@@ -62,7 +63,7 @@ bool usb_start(uint8_t b, uint32_t r)
 }
 uint8_t *usb_piece(uint32_t *k)
 {
-    if (count == (fast ? 256 : USB_PIECES)) return NULL;
+    if (count == (fast ? 32000000 / piece : USB_PIECES)) return NULL;
     *k = frames = (uint32_t)(rate * 1.0001 / part_of + part);   /* its clock runs 100 ppm fast */
     return memset(buf, 0, (size_t)frames * bytes * 2);
 }

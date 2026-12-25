@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 enum { N_FB = 8, MAX_PACKS = 32, SLOT = 8192, HIGH_SPEED = 3, NUDGE_NS = 10000 };   /* SLOT: 8 packets of at most 1,024 bytes */
-enum { FAST_PIECES = 256, FAST_SLOT = 1024, FB_AT = FAST_PIECES, N_ALL = FAST_PIECES + N_FB };   /* fast mode: one packet a piece */
+enum { FAST_PIECES = 256, FAST_SLOT = 1024, FB_AT = FAST_PIECES, N_ALL = FAST_PIECES + N_FB };   /* fast mode: room for so many packets */
 _Static_assert(FAST_PIECES * FAST_SLOT == USB_PIECES * SLOT, "both modes share the room; the feedback's comes after it");
 #define MEM_BYTES ((size_t)USB_PIECES * SLOT + N_FB * FAST_SLOT)
 
@@ -56,7 +56,8 @@ static struct {
     unsigned mf, dry;
     uint64_t tick;                   /* when `now` last went up */
     bool on, sure;
-} F = { .look = -1 };
+    unsigned per, next_per;          /* packets a piece, now and from the next start */
+} F = { .look = -1, .per = 1, .next_per = 1 };
 enum { F_LEARN = 480, F_CHECK = 2400, F_SAME = 160 };   /* microframes; SAME: longer than between two reports */
 
 uint64_t now_ns(void)
@@ -75,6 +76,8 @@ unsigned usb_formats(usb_format *f, unsigned max)
     return n;
 }
 bool usb_fast(void) { return F.on = (F.look = open("/sys/module/xhci_hcd/parameters/lyte", O_RDONLY | O_CLOEXEC)) >= 0; }
+
+void usb_block(unsigned us) { F.next_per = us / 125; }
 
 static void learn(bool sure) { F.sure = sure; F.from = F.now; F.low = INT64_MAX; }
 
@@ -101,11 +104,14 @@ static void fast_look(void)
 
 static void fast_done(unsigned n)
 {
-    F.done += n;
-    if (n && F.now - F.done < F.low) F.low = F.now - F.done;
+    F.done += n * F.per;
+    /* A piece is only seen once all of it has played, up to a piece late: take it as that late, so start stays too early at worst. */
+    int64_t low = F.now - F.done - (F.per - 1);
+    if (n && low < F.low) F.low = low;
     if (F.low < F.start) F.start = F.low;
     if (F.now - F.from < (F.sure ? F_CHECK : F_LEARN) || F.low == INT64_MAX) return;
-    if (F.sure && F.low >= F.start + 2) { ran_dry(); F.start = F.low; }   /* a chip that doesn't say so */
+    int64_t late = F.per > 1 ? 2 * F.per + 8 : 2;   /* bigger pieces say less exactly when the DAC started again */
+    if (F.sure && F.low >= F.start + late) { ran_dry(); F.start = F.low; }   /* a chip that doesn't say so */
     if (!F.sure) F.start = F.low;
     learn(true);
 }
@@ -395,6 +401,8 @@ bool usb_start(uint8_t bytes, uint32_t rate)
     u.dead = u.ran = false;
     u.n = (usb_stats){ 0 };
     if (F.on) {
+        F.per = F.next_per;   /* nothing is under way now: the room can be shared out anew */
+        for (unsigned i = 0; i < FAST_PIECES; i++) u.x[i].buf = u.mem + (size_t)i * F.per % FAST_PIECES * FAST_SLOT;
         F.sent = F.done = 0;
         fast_look();
         F.start = F.now + 1;
@@ -405,7 +413,7 @@ bool usb_start(uint8_t bytes, uint32_t rate)
     return !u.dead || lost("it refused to start");
 }
 
-static unsigned most_pieces(void) { return F.on ? FAST_PIECES : USB_PIECES; }
+static unsigned most_pieces(void) { return F.on ? FAST_PIECES / F.per : USB_PIECES; }
 
 int64_t usb_left_ns(void)
 {
@@ -420,7 +428,7 @@ uint8_t *usb_piece(uint32_t *frames)
 {
     if (u.dead || u.count == most_pieces()) return NULL;
     xfer *x = &u.x[(u.head + u.count) % most_pieces()];
-    unsigned stride = u.a->subslot * 2u, packs = F.on ? 1 : 8u >> u.a->out_shift;
+    unsigned stride = u.a->subslot * 2u, packs = F.on ? F.per : 8u >> u.a->out_shift;
     u.next = u.phase;
     x->frames = 0;
     for (unsigned i = 0; i < packs; i++) {   /* as many frames a packet as the DAC asks for, the fraction carried over */
@@ -440,14 +448,14 @@ bool usb_send(void)
     xfer *x = &u.x[(u.head + u.count) % most_pieces()];
     if (F.on) fast_look();
     bool ran_out = usb_left_ns() <= 0;   /* by the clock: finished pieces may not have been reported yet */
-    if (!submit(x, u.a->ep_out, F.on ? 1 : 8u >> u.a->out_shift, x->frames * u.a->subslot * 2u)) return false;
+    if (!submit(x, u.a->ep_out, F.on ? F.per : 8u >> u.a->out_shift, x->frames * u.a->subslot * 2u)) return false;
     if (F.on) {
         if (ran_out) {
             if (u.ran) ran_dry();
             F.start = F.now + 1 - F.sent;   /* at the earliest */
             learn(false);
         }
-        F.sent++;
+        F.sent += F.per;
     } else if (ran_out) {   /* this one starts within a millisecond, after those already played */
         u.began = now_ns() + USB_PIECE_NS / 2 - u.count * USB_PIECE_NS;
         u.n.dry += u.ran;
