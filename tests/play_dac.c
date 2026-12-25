@@ -4,6 +4,7 @@
 #include "../rx/usb.h"
 #include "eta_testsignal.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -22,6 +23,11 @@ static eta_ts_sync_state st;
 static bool locked, sounding, fast;
 static uint64_t piece = USB_PIECE_NS;   /* fast mode: 0.125 ms */
 static double part_of = 1000;           /* pieces a second */
+/* In a group (tests/play_group.sh, which sets DAC_PPM): its clock runs that much fast, frames left out or played twice are followed
+ * and counted, and it says when it plays which frame. */
+static double ppm = 100;
+static bool group;
+static uint64_t slips, jumps, tell;
 static uint64_t at, wrong, checked, silent, quiet, woke0;
 
 uint64_t now_ns(void)
@@ -30,7 +36,12 @@ uint64_t now_ns(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
 }
-bool usb_open(void) { return true; }
+bool usb_open(void)
+{
+    const char *e = getenv("DAC_PPM");
+    if (e) { group = true; ppm = atof(e); }
+    return true;
+}
 bool usb_fast(void) { piece = 125000; part_of = 8000; return fast = true; }
 void usb_block(unsigned us) { piece = us * 1000ull; part_of = 1e6 / us; }
 bool usb_settle(void) { return true; }
@@ -46,6 +57,7 @@ unsigned usb_formats(usb_format *f, unsigned max)
 }
 static void result(void)
 {
+    if (checked && group) printf("GROUP %llu slips, %llu jumps\n", (unsigned long long)slips, (unsigned long long)jumps);
     if (checked) printf("PLAYED %u Hz %u bit: %llu frames, %llu wrong, %llu silent inside, dry %u, %.0f wake-ups a second, woken up to %.1f ms late\n", rate, bytes * 8,
         (unsigned long long)checked, (unsigned long long)wrong, (unsigned long long)silent, n.dry - dry0, (wakes - woke0) * 1e9 / (double)(last - first), (double)latest / 1e6);
     latest = 0;
@@ -64,8 +76,12 @@ bool usb_start(uint8_t b, uint32_t r)
 uint8_t *usb_piece(uint32_t *k)
 {
     if (count == (fast ? 32000000 / piece : USB_PIECES)) return NULL;
-    *k = frames = (uint32_t)(rate * 1.0001 / part_of + part);   /* its clock runs 100 ppm fast */
+    *k = frames = (uint32_t)(rate * (1 + ppm * 1e-6) / part_of + part);   /* its clock runs 100 ppm fast */
     return memset(buf, 0, (size_t)frames * bytes * 2);
+}
+static bool fits(uint64_t to, eta_format f, uint32_t from)   /* the rest of this piece is the signal from frame `to` on */
+{
+    return !eta_ts_check(&ts, f, ts.start + to, buf + from * bytes * 2u, frames - from, NULL);
 }
 static void check(void)
 {
@@ -87,7 +103,18 @@ static void check(void)
         static const uint8_t none[8];
         if ((int64_t)at < 0) continue;
         if (!memcmp(buf + i * bpf, none, bpf)) { quiet++; continue; }
-        if (quiet >= rate / 125) { result(); check(); return; }   /* 8 ms of silence or more: a stream of its own, with its own line */
+        if (quiet >= rate / 125 && !group) { result(); check(); return; }   /* 8 ms of silence or more: a stream of its own, with its own line */
+        if (group && !fits(at, f[bytes], i)) {
+            for (int64_t by = 1; by < rate / 5; by++) {
+                if (fits(at + (uint64_t)by, f[bytes], i)) at += (uint64_t)by; else if (fits(at - (uint64_t)by, f[bytes], i)) at -= (uint64_t)by; else continue;
+                if (by == 1) slips++; else jumps++;
+                break;
+            }
+        }
+        if (group && now_ns() > tell) {   /* this frame will play when what is queued before it has */
+            tell = now_ns() + 50000000;
+            printf("AT %llu %llu\n", (unsigned long long)(began + (count - 1) * piece + i * 1000000000ull / rate), (unsigned long long)at);
+        }
         wrong += eta_ts_check(&ts, f[bytes], ts.start + at, buf + i * bpf, 1, NULL);
         checked++;
         silent += quiet;   /* silence counts once sound follows it */
@@ -98,7 +125,7 @@ static void check(void)
 bool usb_send(void)
 {
     if (usb_left_ns() <= 0) { began = now_ns() - count * piece; n.dry += sounding; }
-    part += rate * 1.0001 / part_of - frames;
+    part += rate * (1 + ppm * 1e-6) / part_of - frames;
     count++;
     sounding = true;
     check();

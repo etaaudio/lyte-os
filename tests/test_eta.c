@@ -1,5 +1,6 @@
 /* rx/eta.c as a PC and a DAC see it, in pretend time. SPDX-License-Identifier: MIT */
 #include "../rx/eta.c"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #undef NDEBUG
@@ -59,6 +60,7 @@ static void close_as(uint16_t gen, uint64_t now)
 static void sound(const rx_addr *a, uint16_t gen, uint64_t pos, uint16_t n, uint64_t now)
 {
     eta_audio_hdr h = { gen, n, 0, 0, pos };
+    h.flags = ETA_F_CYCLE_START;   /* one packet a cycle everywhere here */
     eta_audio_hdr_write(m, &h);
     for (uint32_t i = 0; i < n; i++) eta_put32(m + 24 + 4 * i, (uint32_t)(pos + i + 1));
     rx_packet(m, 24u + 4u * n, a, now);
@@ -199,8 +201,122 @@ static unsigned blocks(unsigned buffer, unsigned us, int pause)
     return r.c[C_GAPS];
 }
 
+/* A group (SPEC 10.3): the cycles come at the leader's pace, this DAC runs `ppm` faster. SYNC every 100 ms from 0.3 s until `until` s,
+ * asking for `target` us (0: never, so it leads). 24 bit, music or DSD inside PCM. Checks every frame; returns how far from the target
+ * it played at worst after 2.5 s, us. */
+static uint32_t group_slips; static double group_lag; static int late_ones;   /* so many cycles in 1000 come 1 to 8 ms late, those after them in one go */
+static double group(double ppm, unsigned buffer_us, uint32_t rate, int target, double until, bool dsd, double secs)
+{
+    static const rx_format g24[] = { { ETA_FMT_S32_LE, 48000 }, { ETA_FMT_S32_LE, 192000 } };
+    static uint64_t dac[1 << 14];   /* what each piece held: the position its first frame has, for the true lag */
+    const double cyc = 1000, piece = 125 / (1 + ppm * 1e-6);
+    uint32_t n = rate / 1000, k = rate / 8000, left_out = 0, twice = 0;
+    double to = 2000, worst = 0, sync = 3e5;   /* us; to: when the DAC runs out */
+    uint64_t pos = 0, next = 0, head = 0, np = 0;
+    bool begun = false;
+    fresh(20); rx_dac("Eitr", g24, 2); rx_fast(buffer_us);
+    hello(&pc, 1, 1, 0);
+    open_as(&pc, 5, ETA_FMT_S32_LE, rate, (uint8_t)((n + 149) / 150), (uint16_t)cyc, 0);
+    assert(last(ETA_T_OPEN_OK, ETA_TAG_GENERATION));
+    memset(dac, 0, sizeof dac);
+    group_lag = 0;
+    srand(11);
+    for (double t = 0, due = 3000, wait = 0; t < secs * 1e6; t += 20) {
+        uint64_t now = (uint64_t)(t * 1e3);
+        for (; due <= t && wait <= t;) {
+            eta_audio_hdr h = { 5, (uint16_t)n, 0, 0, pos };
+            h.flags = ETA_F_CYCLE_START;
+            for (uint32_t at = 0; at < n;) {   /* a cycle in packets that fit */
+                uint32_t c = n - at < 150 ? n - at : 150;
+                h.pos = pos + at; h.frames = (uint16_t)c;
+                eta_audio_hdr_write(m, &h);
+                for (uint32_t i = 0; i < c; i++) {
+                    uint32_t x = (uint32_t)(pos + at + i + 1) & 0xffffff;
+                    if (dsd) x |= (pos + at + i) & 1 ? 0xfa000000 : 0x05000000;
+                    eta_put32(m + 24 + 8 * i, x); eta_put32(m + 28 + 8 * i, x);
+                }
+                rx_packet(m, 24 + 8 * c, &pc, now);
+                h.flags = 0;
+                at += c;
+            }
+            double ahead = (to - due) / piece;   /* pieces still to play; the one playing now, and how much of it is done */
+            if (begun && t > 2.5e6 && t < until * 1e6) {
+                uint64_t p = np - 1 - (uint64_t)ahead;
+                double played = (double)dac[p % (1 << 14)] + (1 - (ahead - floor(ahead))) * k, lag = ((double)pos - played) * 1e6 / rate;
+                double off = fabs(lag - target);
+                if (target && off > worst) worst = off;
+                group_lag = lag;
+            }
+            pos += n; due += cyc;
+            if (due > t && rand() % 1000 < late_ones) wait = due + 1000 + rand() % 7000;
+        }
+        if (target && t >= sync && t < until * 1e6) {
+            uint8_t g[2], l[4];
+            eta_put16(g, 5); eta_put32(l, (uint32_t)target * 1000);
+            eta_ctrl_begin(m, sizeof m, ETA_T_SYNC, 7);
+            PUT(ETA_TAG_GENERATION, g, 2); PUT(ETA_TAG_TARGET_LAG, l, 4);
+            post(&pc, now);
+            sync += 1e5;
+        }
+        uint8_t o[24 * 8];
+        for (;;) {
+            memset(o, 0, sizeof o);
+            assert(to > t);
+            if (!rx_take(o, k, (int64_t)((to - t) * 1e3))) break;
+            head = next;
+            for (uint32_t j = 0; j < k; j++) {
+                uint32_t w = eta_get32(o + 8 * j), x = w & 0xffffff;
+                assert(w == eta_get32(o + 8 * j + 4));
+                if (!x) { assert(!begun || t < 2.5e6); continue; }
+                if (dsd) assert(w >> 24 == ((x - 1) & 1 ? 0xfau : 0x05u));
+                if (begun && t > 2.5e6) {   /* in its place, or one slip */
+                    int64_t s = (int64_t)x - 1 - (int64_t)next;
+                    assert(!s || s == (dsd ? 2 : 1) || s == (dsd ? -2 : -1));
+                    if (s > 0) left_out++; else if (s < 0) twice++;
+                }
+                if (!j) head = x - 1;
+                next = x; begun = true;
+            }
+            dac[np++ % (1 << 14)] = head;
+            to += piece;
+        }
+        rx_tick(now, (int64_t)((to - t) * 1e3), 0);
+    }
+    assert(begun && (late_ones || !(left_out && twice)));   /* steady drift: never back and forth */
+    group_slips = left_out + twice;
+    assert(!r.c[C_LATE] && !r.c[C_FAR]);
+    return worst;
+}
+
 int main(void)
 {
+    /* a group: leading, it reports how far behind it plays and never slips */
+    group(0, 20000, 48000, 0, 4, false, 4);
+    const uint8_t *lag = last(ETA_T_STATUS, ETA_TAG_SYNC_LAG);
+    assert(lag && !group_slips && !eta_get32(lag + 4));
+    printf("lag: says %.3f ms, really %.3f ms\n", eta_get32(lag) / 1e6, group_lag / 1e3);
+    assert(fabs(eta_get32(lag) / 1e3 - group_lag) < 10 && fabs(group_lag - 19000) < 150);
+    /* following: with a DAC a little fast or slow, a target above or below its own buffer, small buffers, high rates, DSD inside PCM */
+    static const struct { double ppm; unsigned buffer; uint32_t rate; int target; bool dsd; } g[] = {
+        { 60, 20000, 48000, 19000, false }, { -60, 20000, 48000, 19300, false }, { 40, 20000, 48000, 99000, false }, { -40, 100000, 48000, 19000, false },
+        { 100, 5000, 192000, 4000, false }, { -100, 20000, 192000, 19000, false }, { 50, 20000, 192000, 30000, true }, { -50, 20000, 192000, 12000, true } };
+    for (unsigned i = 0; i < sizeof g / sizeof *g; i++) {
+        double off = group(g[i].ppm, g[i].buffer, g[i].rate, g[i].target, 6, g[i].dsd, 6), due = 3.5 * fabs(g[i].ppm) * 1e-6 * g[i].rate / (g[i].dsd ? 2 : 1);
+        printf("follows %d us at %u Hz%s, %+g ppm: at most %.0f us off, %u slips (%.0f due)\n", g[i].target, g[i].rate, g[i].dsd ? " DSD" : "", g[i].ppm, off, group_slips, due);
+        assert(off < 50 && group_slips <= due + 3 && group_slips + 3 >= due);
+    }
+    late_ones = 10;   /* packets that come late now and then are no reason to slip */
+    for (int ppm = -60; ppm <= 60; ppm += 60) {
+        double off = group(ppm, 20000, 48000, 19000, 6, false, 6);
+        printf("follows with 10 late cycles a second, %+d ppm: at most %.0f us off, %u slips (%.0f due)\n", ppm, off, group_slips, 3.5 * abs(ppm) * .048);
+        assert(off < 100 && group_slips <= 3.5 * abs(ppm) * .048 + 4);
+    }
+    late_ones = 0;
+    /* the leader has gone: 2 s later it plays on by itself, without slips or a break */
+    group(60, 20000, 48000, 19000, 3, false, 5.2);
+    assert(!r.follow);
+
+
     /* pairing */
     fresh(20);
     rx_tick(1, 0, 0);
@@ -484,11 +600,20 @@ int main(void)
     srand(1);
     for (int i = 0; i < 400000; i++) {
         uint64_t now = (uint64_t)i * MS / 4;
+        if (i == 200000) { fresh(20); rx_fast(20000); hello(&pc, 1, 1, now); }   /* the second half in fast mode, following too */
         switch (rand() % 8) {
         case 0: hello(&pc, 1, 1, now); break;
         case 1: open_as(&pc, (uint16_t)(rand() % 4), ETA_FMT_S16_LE, 48000, 1, 500, now); break;
         case 2: close_as((uint16_t)(rand() % 4), now); break;
         case 3: rx_dac("Eitr", fm, 2); break;
+        case 4: {
+            uint8_t g[2], l[4];
+            eta_put16(g, r.gen); eta_put32(l, (uint32_t)rand() % 700000000);
+            eta_ctrl_begin(m, sizeof m, ETA_T_SYNC, 7);
+            PUT(ETA_TAG_GENERATION, g, 2); PUT(ETA_TAG_TARGET_LAG, l, 4);
+            post(&pc, now);
+            break;
+        }
         default: sound(&pc, r.gen, r.base + (uint64_t)(rand() % 2000) - (r.base > 500 ? 500 : 0), (uint16_t)(rand() % 300), now);
         }
         size_t n = (size_t)(rand() % 700);   /* the last message again, with bytes changed and cut short */

@@ -5,6 +5,7 @@
 #define RX_LABEL "interrupts/s by source"
 #endif
 #include "../eta-protocol/common/eta_timeline.h"
+#include "../eta-protocol/common/eta_sync.c"   /* here, so that no program which builds this file has to list it */
 #include <stdio.h>
 #include <string.h>
 
@@ -49,6 +50,15 @@ static struct {
     /* received sound by position: base is the next to queue, hi just past the newest */
     uint64_t base, hi;
     uint32_t cap;
+    /* a group (SPEC 10.3), fast mode only: the sleeping one doesn't know when a packet came */
+    eta_sync sync;
+    uint64_t dac_end;       /* when the DAC's queue runs out */
+    uint64_t skip;          /* frames to leave out, as they come */
+    uint32_t cycle_us;
+    bool follow;            /* hold the leader's lag */
+    int32_t target;         /* that lag, ns */
+    uint64_t sync_at;       /* the last SYNC */
+    uint64_t far;           /* since when every lag is far from the estimate; 0: it isn't */
 } r;
 static uint8_t ring[(size_t)RX_MAX_RATE / 1000 * RING_MS * 8], have[RX_MAX_RATE / 1000 * RING_MS], out[1500];
 
@@ -66,7 +76,7 @@ static peer *peer_at(const rx_addr *from)
     }
     return n == 1 ? one : NULL;
 }
-static int64_t frames_of(int64_t ns) { return ns * r.rate / 1000000000; }
+static int64_t in_frames(int64_t ns) { return ns * r.rate / 1000000000; }
 
 void rx_init(const char *name, unsigned buffer_ms, const uint8_t id[ETA_DEVID_LEN], uint16_t epoch, uint32_t max_packet)
 {
@@ -159,7 +169,7 @@ static void send_error(peer *p, uint16_t code, const char *text, uint64_t now)  
 
 static void send_status(int64_t left_ns)
 {
-    int64_t left = r.started ? frames_of(left_ns) : 0, played = (int64_t)r.base - r.lead - left;
+    int64_t left = r.started ? in_frames(left_ns) : 0, played = (int64_t)r.base - r.lead - left;
     uint8_t st = state(), run = r.open && r.started && played >= 0, b[24];
     begin(ETA_T_STATUS);
     ADD(ETA_TAG_STATE, &st, 1);
@@ -172,6 +182,11 @@ static void send_status(int64_t left_ns)
         add32(ETA_TAG_RING_LEVEL, (uint32_t)(r.hi - r.base));
         for (int i = 0; i < 6; i++) eta_put32(b + 4 * i, r.c[i]);
         ADD(ETA_TAG_COUNTERS, b, 24);
+        if (r.started && r.sync.have) {
+            eta_put32(b, (uint32_t)eta_sync_lag_ns(&r.sync, 0));
+            eta_put32(b + 4, r.sync.slips);
+            ADD(ETA_TAG_SYNC_LAG, b, 8);
+        }
     }
     for (int i = 0; i < r.np; i++) done(&r.p[i].at);
 }
@@ -206,6 +221,44 @@ void rx_cable_out(void)
     r.np = 0;
 }
 
+/* DSD inside PCM: its top bytes alternate, and a slip of one frame would break that. */
+static bool dop(void)
+{
+    if (r.bpf < 6 || r.base < 2) return false;
+    for (uint32_t ch = 1; ch <= 2; ch++) {
+        uint8_t a = ring[(r.base - 2) % r.cap * r.bpf + r.bpf / 2 * ch - 1], b = ring[(r.base - 1) % r.cap * r.bpf + r.bpf / 2 * ch - 1];
+        if (!((a == 0x05 && b == 0xfa) || (a == 0xfa && b == 0x05))) return false;
+    }
+    return true;
+}
+
+/* A cycle's first packet: how long after it came will the DAC play it? A follower keeps that equal to the leader's, a frame at a time;
+ * far off, with one jump. What the DAC has already isn't touched: all of this is about what comes behind it. */
+static void on_cycle(uint64_t pos, uint64_t now)
+{
+    if (!r.fast || !r.started || r.skip || r.dac_end <= now) return;
+    double played = (double)r.base - r.lead - (double)(r.dac_end - now) * r.rate / 1e9, by = (double)pos - played - r.sync.lag;
+    if (r.sync.have && by * by * 4e6 > (double)r.rate * r.rate) {   /* over 0.5 ms from the estimate: a late packet says nothing about the DAC, unless it stays so */
+        if (!r.far) r.far = now;
+        if (now - r.far < 200 * MS) return;
+        r.sync.have = false;
+    }
+    r.far = 0;
+    eta_sync_sample(&r.sync, pos, played, now);
+    if (!r.follow) return;
+    r.sync.step = dop() ? 2 : 1;
+    double off = r.sync.lag - (double)r.target * r.rate / 1e9;   /* over 0: we play late */
+    switch (eta_sync_slip(&r.sync, r.target, 0)) {
+    case ETA_SLIP_REALIGN:   /* an even number, for DSD inside PCM */
+        if (off > 0) r.skip = (uint64_t)off & ~1ull; else r.lead += (uint32_t)-off & ~1u;
+        break;
+    case ETA_SLIP_DROP: r.skip = r.sync.step; break;
+    case ETA_SLIP_REPEAT:
+        if (r.in_gap || r.lead || r.base < r.sync.step) { r.lead += r.sync.step; break; }   /* silence: more of it */
+        for (uint32_t k = 0; k < r.sync.step; k++) have[--r.base % r.cap] = 1;   /* still there: the ring is far longer than this */
+    }
+}
+
 static void on_audio(const uint8_t *b, size_t n, uint64_t now)
 {
     eta_audio_hdr h;
@@ -224,6 +277,7 @@ static void on_audio(const uint8_t *b, size_t n, uint64_t now)
         return;
     }
     r.behind = 0;
+    if (h.flags & ETA_F_CYCLE_START) on_cycle(pos, now);
     if (pos < r.base) { s += (r.base - pos) * r.bpf; pos = r.base; }   /* partly late: keep the rest */
     if (end > r.hi) r.hi = end;
     while (pos < end) {
@@ -247,10 +301,16 @@ static int64_t quiet_ns(void)
     return most < RX_QUIET_NS ? most : RX_QUIET_NS;
 }
 
+/* The sound between the PC and the DAC, in frames: the buffer, or what a follower needs to play with its leader. */
+static int64_t level(void)
+{
+    return r.follow ? eta_sync_start_frames(r.rate, r.target, 0) + (int64_t)r.rate * r.cycle_us / 1000000 : (int64_t)r.rate * r.buffer_us / 1000000;
+}
+
 /* While the DAC was dry, time went on: all later sound would be that much later. Skip it, as eta-rx does, an even number for DoP. */
 static void catch_up(int64_t left_ns)
 {
-    int64_t want = (int64_t)r.rate * r.buffer_us / 1000000, ahead = (int64_t)(r.hi - r.base), over = frames_of(left_ns) + r.lead + ahead - want;
+    int64_t want = level(), ahead = (int64_t)(r.hi - r.base), over = in_frames(left_ns) + r.lead + ahead - want;
     if (over <= want / 2 || ahead < 2) return;
     r.c[C_GAPS]++;
     for (uint64_t to = r.base + ((uint64_t)(over < ahead ? over : ahead) & ~1ull); r.base < to; r.base++) have[r.base % r.cap] = 0;
@@ -262,10 +322,12 @@ bool rx_take(uint8_t *o, uint32_t n, int64_t left_ns)
         return left_ns < quiet_ns();
     }
     if (!r.started) {   /* silence first, so that it starts with the buffer level between the PC and the DAC */
-        int64_t lead = (int64_t)r.rate * r.buffer_us / 1000000 - frames_of(left_ns) - (int64_t)r.hi;
+        int64_t lead = level() - in_frames(left_ns) - (int64_t)r.hi;
         r.lead = lead > 0 ? (uint32_t)lead : 0;
+        if (r.follow && lead < 0) r.skip = (uint64_t)-lead & ~1ull;
         r.started = true;
     }
+    for (; r.skip && r.base < r.hi; r.skip--, r.base++) { r.in_gap = !have[r.base % r.cap]; have[r.base % r.cap] = 0; }
     if (r.fast && left_ns <= 0 && r.base) r.trim = r.rate / 5;   /* dry right now: before the backlog goes to the DAC */
     if (r.trim) catch_up(left_ns);
     uint32_t quiet = r.lead < n ? r.lead : n, want = n - quiet, run = 0;
@@ -297,6 +359,7 @@ bool rx_take(uint8_t *o, uint32_t n, int64_t left_ns)
         have[i] = 0;
     }
     if (r.hi < r.base) r.hi = r.base;
+    r.dac_end += (uint64_t)n * 1000000000 / r.rate;
     if (last) r.on = r.started = false;
     return true;
 }
@@ -343,6 +406,10 @@ static void on_open(peer *p, const eta_tlv_index *t, uint64_t now)
         r.behind = 0;
         r.in_gap = r.dry_set = false;
         r.hush = r.trim = 0;
+        eta_sync_reset(&r.sync, rate);
+        r.skip = 0;
+        r.follow = false;
+        r.cycle_us = eta_get16(cy);
         r.last_audio = now;
         r.open = r.on = true;
     }
@@ -401,7 +468,14 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
     p->heard = now;
     const uint8_t *v;
     if (h.type == ETA_T_OPEN) on_open(p, &t, now);
-    else if (h.type == ETA_T_PROBE && (v = field(&t, ETA_TAG_PROBE_SIZE, 2))) {
+    else if (h.type == ETA_T_SYNC) {
+        const uint8_t *g = field(&t, ETA_TAG_GENERATION, 2), *lag = field(&t, ETA_TAG_TARGET_LAG, 4);
+        int32_t ns = lag ? (int32_t)eta_get32(lag) : -1;
+        if (!r.fast || !mine || !g || eta_get16(g) != r.gen || ns <= 0 || ns > (RX_BUFFER_MAX + 50) * (int32_t)MS) return;
+        r.follow = true;
+        r.target = ns;
+        r.sync_at = now;
+    } else if (h.type == ETA_T_PROBE && (v = field(&t, ETA_TAG_PROBE_SIZE, 2))) {
         begin(ETA_T_PROBE_OK);
         ADD(ETA_TAG_PROBE_SIZE, v, 2);
         done(&p->at);
@@ -432,7 +506,9 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
 void rx_tick(uint64_t now, int64_t left_ns, unsigned dry)
 {
     if (!r.dry_set) { r.dry0 = dry; r.dry_set = true; }
-    if (r.fast && r.started && dry - r.dry0 != r.c[C_DRY]) r.trim = r.rate / 5;
+    if (r.fast && r.started && dry - r.dry0 != r.c[C_DRY]) { r.trim = r.rate / 5; r.sync.have = false; }
+    r.dac_end = now + (uint64_t)left_ns;
+    if (r.follow && now - r.sync_at > 2000 * MS) r.follow = false;   /* no leader any more: play on as one */
     r.c[C_DRY] = dry - r.dry0;
     if (r.open && now - r.last_audio > 2000 * MS) end_stream();
     if (r.np && now + 5 * MS >= r.next_status) {   /* at the wake-up nearest to every 100 ms */

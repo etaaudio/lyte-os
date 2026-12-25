@@ -20,6 +20,9 @@ enum { RX_USER = 1000, NUMBERS_FD = 0, ALIVE_FD = 3 };
 #define RX_CMDLINE "/proc/cmdline"
 #endif
 
+#ifndef RX_CORE
+#define RX_CORE 1   /* the core fast mode keeps for itself */
+#endif
 static settings s;
 static int beats;
 static uint8_t dac_bytes;       /* the DAC's format now */
@@ -140,7 +143,7 @@ int main(void)
     if (s.fast) {   /* a core of its own, which it never lets go of */
         cpu_set_t one;
         CPU_ZERO(&one);
-        CPU_SET(1, &one);
+        CPU_SET(RX_CORE, &one);
         if (sched_setaffinity(0, sizeof one, &one) || !usb_fast()) { printf("receiver: FAIL fast mode: no second core or USB clock\n"); sleep(1); return 5; }
         rx_fast(s.buffer_us);
         rx_blocks(125);
@@ -181,7 +184,7 @@ int main(void)
         uint8_t *p;
         uint32_t k;
         while (dac && (p = usb_piece(&k)) && rx_take(p, k, usb_left_ns()) && usb_send()) {}
-        rx_tick(now, dac ? usb_left_ns() : 0, usb_count()->dry);
+        rx_tick(now_ns(), dac ? usb_left_ns() : 0, usb_count()->dry);   /* the time now: a group is kept together by it */
         if (!dac) { net_wait(strcmp(s.test, "wake") ? 100 : 10); continue; }   /* "wake": as often as a DAC does, for `build.sh emulate` */
         check_dac();
         int64_t spare = usb_left_ns() - RX_LAST_NS;   /* the extra wake-up, just before the queue runs out */
