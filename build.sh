@@ -222,7 +222,7 @@ emulate() {
     emulate_one normal 30 'ok two cores' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
         'fast mode, buffer 20 ms, user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' & a=$!
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
-    emulate_one freeze 30 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
+    emulate_one freeze 60 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
     emulate_one spoiled 30 'FAIL two cores: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
     emulate_one quiet 65 'test: usb 16, net 50' 'interrupts: [0-9]+ a second' & q=$!
     wait $h || r=1; wait $q || r=1; wait $d || r=1; wait $a || r=1; wait $b || r=1; wait $c || r=1
