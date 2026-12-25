@@ -14,7 +14,8 @@ typedef struct {
 } usb_stats;
 
 uint64_t now_ns(void);
-bool usb_fast(void);                 /* before usb_open: pieces of 0.125 ms, never waits; false: this kernel can't say what is playing */
+bool usb_fast(void);                 /* before usb_open: pieces of 0.125 ms unless usb_block says so, never waits; false: this kernel can't say what is playing */
+void usb_block(unsigned us);         /* fast mode: pieces of this from the next usb_start on, 125 to 2000 us */
 bool usb_settle(void);               /* fast mode, after usb_start: until it knows what is playing, over silence; false: the DAC is gone */
 typedef struct { uint8_t bytes; uint32_t rate; } usb_format;   /* bytes a sample: 2, 3 or 4 */
 

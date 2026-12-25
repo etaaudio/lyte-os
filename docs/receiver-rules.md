@@ -48,6 +48,6 @@ Written against ETA's `docs/SPEC.md`, revision 1.11, and `linux/eta-rx`, both at
 |---|---|---|
 | 2.6 | Announcing by DNS-SD | Optional. Windows and Linux senders find receivers with HELLO |
 | 5.1 | Native DSD | Not in the first version. DSD inside PCM (DoP) works, as it is ordinary samples |
-| 7.4 | SET: DAC or pairing changed from the PC. Ignored, which the SPEC allows. The buffer can be changed (10 to 500 ms) | There is one DAC, and every sender is paired |
+| 7.4 | SET: DAC or pairing changed from the PC. Ignored, which the SPEC allows. The buffer can be changed (10 to 500 ms), and in fast mode the USB block (0.125 to 2 ms; `eta rx usb`, for tests; automatic is 0.125) | There is one DAC, and every sender is paired |
 | 6.3 | WAITING, and the arrival and write timing summaries | Optional. OUTPUTS lists the one DAC, with the Pi's own figures as its id; asking for it (SET) does nothing. No sender ever waits to be paired. Packets are collected every 10 ms, so their timing can't be measured |
 | 10.1, 10.3, 11.4 | Several DACs, groups | Not in the first version |
