@@ -29,6 +29,8 @@ run_tests() {
     build/test_settings
     cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_eta.c eta-protocol/common/eta_{proto,timeline}.c -o build/test_eta -lm
     build/test_eta
+    cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_songs.c eta-protocol/common/eta_{proto,timeline}.c -o build/test_songs -lm
+    build/test_songs
     cc -std=gnu11 -O2 -Wall -Wextra -Werror tests/test_late.c -o build/test_late
     build/test_late
     python3 -I tests/quiet.py
@@ -71,10 +73,13 @@ c=eta-protocol/common
 gcc -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -DRX_IF='"eth9"' -I$c \
     rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_rx
 sudo bash tests/play.sh ~/out/play_rx ~/out/eta-send
+gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -I$c tests/send_ahead.c $c/eta_{proto,timeline,testsignal}.c -o ~/out/send_ahead
+sudo bash tests/play_ahead.sh ~/out/play_rx ~/out/send_ahead
 # the way the card works: fast mode. Without the sanitizers, which would hold it up
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -DRX_IF='"eth8"' -DRX_CMDLINE='"/tmp/lyte-fast.txt"' -I$c \
     rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_fast
 sudo bash tests/play_fast.sh ~/out/play_fast ~/out/eta-send
+sudo bash tests/play_ahead.sh ~/out/play_fast ~/out/send_ahead fast
 gcc -std=gnu11 -g -O2 -Wall -Wextra -Werror -DRX_CORE=2 -DRX_IF='"eth8"' -DRX_CMDLINE='"/tmp/lyte-fast.txt"' -I$c \
     rx/{main,net,eta}.c $c/eta_{proto,timeline,testsignal}.c tests/play_dac.c -o ~/out/play_fast2
 sudo bash tests/play_group.sh ~/out/play_fast ~/out/play_fast2 ~/out/eta-send

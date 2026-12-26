@@ -27,6 +27,9 @@ void rx_fast(unsigned buffer_us);   /* after rx_init: fast mode, with a core tha
 void rx_blocks(unsigned least_us);   /* this program can change its USB blocks, down to this, whenever rx_block() says so; 0: it can't */
 void rx_most_block(unsigned us);     /* the largest it takes; without it: 2000 */
 void rx_usual_block(unsigned us);    /* what automatic means in this program; without it: 125 under 10 ms of buffer, else 2000 */
+/* After rx_init, for a program that can store songs (SPEC 10.4). mem: size bytes of addresses, which take memory only when written; room:
+ * how many bytes the system has free now, called ten times a second; back: gives back the memory behind n bytes, which then read as anything. */
+void rx_songs(uint8_t *mem, uint64_t size, uint64_t (*room)(void), void (*back)(uint8_t *at, size_t n));
 unsigned rx_block(void);             /* how long a USB block should be now, us: what a sender asked for, else the usual */
 void rx_dac(const char *name, const rx_format *f, unsigned n);   /* the DAC is there; n = 0: it is not */
 void rx_numbers(const char *text);   /* the Pi's own figures, shown beside the DAC's name: up to 64 letters,
