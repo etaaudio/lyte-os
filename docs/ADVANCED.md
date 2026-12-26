@@ -43,8 +43,7 @@ Nobody expects it to sound different: the point is control, few interrupts, and 
 On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable.
 Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide, not a promise.
 
-The card is the one called 1.1 here. Collecting became 1.0, Clang was the card before that, and the others are the steps from 0.1.0. How Collecting was
-chosen, with every reading: `docs/designs/quiet-test.md`.
+The card is the one called 1.1 here. Collecting became 1.0, Clang was the card before that, and the others are the steps from 0.1.0.
 
 **Interrupts a second, by source**
 
@@ -88,8 +87,7 @@ which an interrupt count doesn't show.
 | Longest time the Pi was held up in that test | 0.62 ms |
 | Speed correction by ETA at 2 ms, over 2 minutes | average -4.6 ppm, plus or minus 6.2 |
 
-At 192 kHz the Collecting card made 40 to 49 interrupts a second in a one-minute count. Other DACs haven't been measured. More in `docs/interrupts.md`, `docs/ppm.md` and
-`docs/designs/fast-mode.md`.
+At 192 kHz the Collecting card made 40 to 49 interrupts a second in a one-minute count. Other DACs haven't been measured. More in `docs/designs/fast-mode.md`.
 
 ## Get it
 
@@ -145,7 +143,7 @@ Put the card in the PC or Mac and open the drive `LYTE-OS`. You can change the n
 | File | What it is |
 |---|---|
 | `docs/designs/lyte-os.md` | The design: what we build, in what order, what could go wrong |
-| `docs/designs/fast-mode.md`, `docs/interrupts.md`, `docs/ppm.md` | Small buffers, and what was measured |
+| `docs/designs/fast-mode.md` | Small buffers |
 | `build.sh`, `setup-mac.sh` | Build it; get the Mac ready |
 | `kernel/`, `init/`, `rx/`, `boot/` | Kernel settings, the starter, the receiver, the Pi's start-up settings |
 | `eta-protocol/`, `docs/receiver-rules.md` | A link to ETA's shared files; which of its rules Lyte OS follows |
