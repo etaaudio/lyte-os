@@ -27,7 +27,7 @@ For newcomers. Lyte OS in normal mode, with a 20 ms buffer and a send every 0.25
 | Just before it wakes again | 10 ms | 0 ms | 10 ms | 20 ms |
 
 With 50 ms, the USB queue fills to 32 ms and the other 18 stay in memory. Under about 14 ms the USB queue would run out
-before the next wake-up, so the Pi sets a timer and wakes in between: `docs/interrupts.md`.
+before the next wake-up, so the Pi sets a timer and wakes in between.
 
 Worked out from the code (`rx/eta.c`, `rx/usb.h`, `kernel/0001-xhci-report-every-10-ms.patch`), rounded to whole
 milliseconds. The time the sound spends in the computer and in the DAC comes on top.

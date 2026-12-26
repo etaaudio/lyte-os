@@ -157,7 +157,7 @@ Only sizes that pass a step go on to the next. If none is left, the project stop
 | Sender | Remember the buffer for each receiver, and send it when playing starts | Lyte OS stores nothing |
 | Sender | Show its own late sends and "raise the buffer to x" when there are gaps | The user sees which side is too slow |
 | Protocol | The receiver also says which buffer it advises, not only its smallest | The smallest isn't what plays best |
-| Protocol | The receiver reports the DAC's measured ppm in STATUS | The sender starts at the right speed. Today it hunts for minutes by up to 170 ppm (`docs/ppm.md`), too much for 1 ms |
+| Protocol | The receiver reports the DAC's measured ppm in STATUS | The sender starts at the right speed. Today it hunts for minutes by up to 170 ppm, too much for 1 ms |
 | Protocol | Stay as it is for old versions: unknown fields are skipped, and they use 10 ms | Nothing breaks |
 | Receiver | The same rules in Lyte OS and `eta-rx`, checked by one shared set of tests | They already differ in small ways |
 | Receiver | One card for both modes, chosen in `lyte.txt` | Three images are easy to mix up |
