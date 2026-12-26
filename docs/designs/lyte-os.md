@@ -21,7 +21,7 @@ the ETA receiver, with a small starter that sets up the system and restarts the 
 ## The Problem
 
 ODE already plays ETA streams on a Pi 4, but it is a general Linux system. It carries services and
-drivers that playing audio doesn't need. Measured on 2026-12-22, the whole Pi handled about 4,750
+drivers that playing audio doesn't need. When measured, the whole Pi handled about 4,750
 interrupts a second with a 50 ms buffer. An interrupt is a moment when hardware makes a processor
 core stop and deal with something.
 
@@ -74,7 +74,7 @@ These are estimates from reading the kernel and ETA source, not measurements:
 
 Where the 20 ms goes: at each wake-up, up to 20 ms of sound is queued for the DAC. If nothing new arrives, it
 lasts through the next wake-up. The receiver then sets **one extra wake-up, 3 ms before the sound runs out**,
-to collect late packets. So the PC can pause for most of the 20 ms: a simple simulation on 2026-12-22 gave
+to collect late packets. So the PC can pause for most of the 20 ms: a simple simulation gave
 about 17 ms, and we plan on **about 15 ms**, to allow for small errors in timing and buffer level. Without the
 extra wake-up, the same simulation gave 7 ms. It costs an interrupt only when packets are late.
 
@@ -83,8 +83,8 @@ two of them would use all 20 ms.
 
 What this costs:
 
-*   **The PC must not pause for longer than about 15 ms.** In a short stream from the Windows PC to ODE on
-    2026-12-22, the longest wait between packets was 13.3 ms. That would fit, with little to spare. A longer
+*   **The PC must not pause for longer than about 15 ms.** In a short stream from the Windows PC to ODE,
+    the longest wait between packets was 13.3 ms. That would fit, with little to spare. A longer
     pause makes a gap, and only a larger buffer or a change on the PC can prevent it.
 *   **The interrupts don't stop when the music does.** The DAC runs all the time, so Lyte OS takes about the same
     120 to 130 a second while silent.
@@ -611,7 +611,7 @@ Not part of Lyte OS, and only with the owner's go-ahead. Music doesn't depend on
 | 3. Music | Nothing new | Every goal in the table is met, or the owner accepts the difference |
 
 Stage 1 was built on 2026-12-22. It passes the pretend DAC test and the emulator test. On the
-owner's Pi the green light is steady with the DAC plugged in (2026-12-22). Still to measure there: seconds to steady,
+owner's Pi the green light is steady with the DAC plugged in. Still to measure there: seconds to steady,
 interrupts a second, unplugging the DAC, and five restarts.
 
 Stages 2 and 3 were built on 2026-12-22 and pass the same tests, plus `./build.sh play`. The next step is music on the
