@@ -11,6 +11,7 @@ static int clock_nanosleep(clockid_t c, int how, const struct timespec *t, struc
 #include <net/if.h>
 #include <netinet/in.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 
 static int clock_nanosleep(clockid_t c, int how, const struct timespec *t, struct timespec *left)
@@ -35,6 +36,9 @@ bool rx_output(eta_format f, uint32_t r)
     return (b == bytes && r == rate) || usb_start(b, r);
 }
 
+static uint64_t songs_free(void) { return 1100ull << 20; }   /* 1 GB for songs, at most */
+static void songs_back(uint8_t *at, size_t k) { madvise(at, k, MADV_FREE); }
+
 int main(int argc, char **argv)
 {
     static uint8_t b[ETA_MAX_PACKET];
@@ -49,6 +53,8 @@ int main(int argc, char **argv)
     if (setsockopt(s, IPPROTO_IPV6, IPV6_BOUND_IF, &lo, sizeof lo) || bind(s, (struct sockaddr *)&a, sizeof a) ||
         setsockopt(s, IPPROTO_IPV6, IPV6_JOIN_GROUP, &g, sizeof g) || fcntl(s, F_SETFL, O_NONBLOCK)) { perror("receiver"); return 1; }
     rx_init("Lyte-OS", 20, (const uint8_t *)"lyte-os-test-id.", 1, 1452);
+    void *songs = mmap(NULL, 1 << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (songs != MAP_FAILED) rx_songs(songs, 1 << 30, songs_free, songs_back);
     rx_format f[12];
     usb_format u[12];
     unsigned k = usb_formats(u, 12);
@@ -59,7 +65,7 @@ int main(int argc, char **argv)
         usb_collect();
         socklen_t l = sizeof a;
         ssize_t r;
-        while ((r = recvfrom(s, b, sizeof b, 0, (struct sockaddr *)&a, &l)) > 0) {
+        for (int in = 0; in < 64 && (r = recvfrom(s, b, sizeof b, 0, (struct sockaddr *)&a, &l)) > 0; in++) {
             rx_addr from = { .scope = a.sin6_scope_id, .port = a.sin6_port };
             memcpy(from.ip, &a.sin6_addr, 16);
             rx_packet(b, (size_t)r, &from, now_ns());

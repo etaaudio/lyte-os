@@ -9,8 +9,10 @@
 #include <grp.h>
 #include <poll.h>
 #include <sched.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/random.h>
+#include <sys/sysinfo.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -123,6 +125,24 @@ static void check_dac(void)   /* once a second */
     beat(ok ? 'd' : 'n');
 }
 
+/* Songs sent ahead (SPEC 10.4) may use all memory that is free, less what eta.c keeps for the system. */
+static uint64_t room(void)
+{
+    struct sysinfo i;
+    return sysinfo(&i) ? 0 : (uint64_t)i.freeram * i.mem_unit;
+}
+static void back(uint8_t *at, size_t n) { madvise(at, n, MADV_DONTNEED); }
+static void songs(void)
+{
+    struct sysinfo i;
+    if (sysinfo(&i)) return;
+    size_t n = (size_t)i.totalram * i.mem_unit;
+    void *m = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);   /* addresses only */
+    if (m == MAP_FAILED) { printf("receiver: no songs ahead: no addresses for them\n"); return; }
+    rx_songs(m, n, room, back);
+    printf("receiver: up to %u MB for songs sent ahead\n", (unsigned)(room() >> 20));
+}
+
 int main(void)
 {
     static uint8_t b[ETA_MAX_PACKET];
@@ -151,6 +171,7 @@ int main(void)
         printf("receiver: name %s, fast mode, buffer %g ms, user %u\n", s.name, s.buffer_us / 1000., (unsigned)getuid());
     } else printf("receiver: name %s, buffer %u ms, user %u\n", s.name, s.buffer_ms, (unsigned)getuid());
 
+    songs();
     bool dac = false;
     uint64_t look = 0, tell = now_ns() + 1000 * MS;
     for (int tries = 0;;) {
@@ -164,7 +185,8 @@ int main(void)
         }
         size_t n;
         rx_addr a;
-        while (net_next(b, sizeof b, &n, &a)) rx_packet(b, n, &a, now_ns());
+        int in = 0;
+        for (; in < 64 && net_next(b, sizeof b, &n, &a); in++) rx_packet(b, n, &a, now_ns());   /* a flood, or a song sent ahead, must not hold up USB */
         if (dac && s.fast && block != rx_block() && !dac_start(dac_bytes, dac_rate)) continue;   /* `eta rx usb`; false: usb_collect sees it */
         uint64_t now = now_ns();
         if (!dac && now >= tell) { tell = now + 1000 * MS; beat('n'); }   /* before every search too: one can wait seconds for a DAC that doesn't answer */
@@ -185,10 +207,10 @@ int main(void)
         uint32_t k;
         while (dac && (p = usb_piece(&k)) && rx_take(p, k, usb_left_ns()) && usb_send()) {}
         rx_tick(now_ns(), dac ? usb_left_ns() : 0, usb_count()->dry);   /* the time now: a group is kept together by it */
-        if (!dac) { net_wait(strcmp(s.test, "wake") ? 100 : 10); continue; }   /* "wake": as often as a DAC does, for `build.sh emulate` */
+        if (!dac) { if (in < 64) net_wait(strcmp(s.test, "wake") ? 100 : 10); continue; }   /* "wake": as often as a DAC does, for `build.sh emulate` */
         check_dac();
         int64_t spare = usb_left_ns() - RX_LAST_NS;   /* the extra wake-up, just before the queue runs out */
         now = now_ns();
-        usb_wait(now + (spare < 0 ? 0 : spare > 100 * (int64_t)MS ? 100 * MS : (uint64_t)spare));
+        if (in < 64) usb_wait(now + (spare < 0 ? 0 : spare > 100 * (int64_t)MS ? 100 * MS : (uint64_t)spare));
     }
 }
