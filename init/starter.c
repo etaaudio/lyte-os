@@ -87,7 +87,7 @@ static bool put(const char *path, const char *v)
     return ok;
 }
 
-/* The receiver empties the network chip all the time, so its interrupts may wait: up to 50 ms, should it ever stop (500 saves nothing, docs/designs/quiet-test.md). */
+/* The receiver empties the network chip all the time, so its interrupts may wait: up to 50 ms, should it ever stop (500 saves nothing). */
 static bool network_up(void)
 {
     if (!put("/sys/class/net/eth0/napi_defer_hard_irqs", "1") || !put("/sys/class/net/eth0/gro_flush_timeout", "50000000")) return false;

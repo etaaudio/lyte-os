@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interrupts on the real Pi for every buffer and send cycle, read through ETA on this Mac (docs/interrupts.md).
+"""Interrupts on the real Pi for every buffer and send cycle, read through ETA on this Mac.
 Play something first, and leave ETA's settings alone meanwhile. Puts the old settings back, also when stopped.
 measure.py <out.csv> [buffers ms, ...] [cycles us, ...]. SPDX-License-Identifier: MIT"""
 import csv, json, re, signal, socket, sys, time

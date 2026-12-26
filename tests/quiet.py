@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Judges the ways the test card goes through by itself (init/starter.c, `ways`), on the real Pi, through ETA on this Mac.
-Play something first, and leave ETA's settings alone. Puts them back, also when stopped. docs/designs/quiet-test.md has the rules.
+Play something first, and leave ETA's settings alone. Puts them back, also when stopped.
 quiet.py <out.csv> [rounds, 2] [buffer/cycle, ...]. No arguments: checks its own judging. SPDX-License-Identifier: MIT"""
 import csv, json, os, re, signal, socket, statistics, sys, time
 WAYS, WINDOW = 6, 11   # the card's; seconds, a little over the card's own

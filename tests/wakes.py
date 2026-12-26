@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extra timer wake-ups a second for each buffer and send cycle, from rx/eta.c in pretend time (docs/interrupts.md).
+"""Extra timer wake-ups a second for each buffer and send cycle, from rx/eta.c in pretend time.
 Reuses play() of tests/test_eta.c with a counter and another send cycle. Run: python3 tests/wakes.py. SPDX-License-Identifier: MIT"""
 import os, subprocess, tempfile
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

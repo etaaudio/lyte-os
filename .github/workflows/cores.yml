@@ -1,4 +1,4 @@
-# Lyte OS's cores used in several ways while music comes over the network, in an emulator. docs/designs/core-layouts.md. Makes no card and no release.
+# Lyte OS's cores used in several ways while music comes over the network, in an emulator. Makes no card and no release.
 name: Core layouts
 on:
   workflow_dispatch:
