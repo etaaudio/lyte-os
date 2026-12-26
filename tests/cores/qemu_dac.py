@@ -16,7 +16,9 @@ put('    uint64_t most = ((uint64_t)(nominal_fb(rate) + nominal_fb(rate) / 8) <<
 put('    for (int i = 0; F.on && i < 3; i++) if (u.alt[i].alt && u.alt[i].out_shift) return give_up("DAC found: not fast enough for fast mode");\n', '')
 put('    for (int i = FB_AT; i < N_ALL && !u.dead; i++) submit_fb(&u.x[i]);\n', '    (void)submit_fb;\n')
 put('        u.n.frames += x->frames;\n', '        u.n.frames += x->frames;\n        u.n.feedback++;\n')
-put('        F.sent++;\n', '        F.sent += 8;   /* a piece lasts 1 ms */\n')
-put('    F.done += n;\n', '    F.done += 8 * n;\n')
-put('F.low >= F.start + 2)', 'F.low >= F.start + 9)')   # pieces end 8 microframes apart
+put('        F.sent += F.per;\n', '        F.sent += 8;   /* a piece lasts 1 ms */\n')
+put('    F.done += n * F.per;\n', '    F.done += 8 * n;\n')
+put('int64_t late = F.per > 1 ? 2 * F.per + 8 : 2;', 'int64_t late = 9;')   # pieces end 8 microframes apart
+put('F.next_per = us / 125;', '(void)us;')   # one packet a piece, already 1 ms
+put('    for (int i = 0; i < 3 && !u.clock; i++) if (u.alt[i].alt) u.clock = find_clock(b, (size_t)n, u.alt[i].term);\n', '    (void)find_clock;\n    u.clock = 1;\n')   # USB Audio 1 has no clock to ask
 open(sys.argv[2], "w").write(t)
