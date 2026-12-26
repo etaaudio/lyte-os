@@ -23,7 +23,7 @@
 
 **Fast blinking** means it is still starting, or it can't find a working DAC.
 
-It has been tried on one Pi 4 with one DAC, from a Mac. Under the [MIT licence](LICENSE); the Linux kernel in it is GPL-2.0, and [NOTICE](NOTICE) lists the rest.
+Version 1.1 was tried on one Pi 4 with one DAC, from a Mac. The newest version hasn't been tried on a real Pi yet. Under the [MIT licence](LICENSE); the Linux kernel in it is GPL-2.0, and [NOTICE](NOTICE) lists the rest.
 
 ---
 
