@@ -1,14 +1,14 @@
 # The quiet test: which changes are real improvements
 
-* **Status:** run on a Pi on 2026-12-23; the results are below. The rules were set before any result was seen.
-  The owner set rule 1 the same day: "As long as we go down 1, it is an improvement."
+* **Status:** run on a Pi; the results are below. The rules were set before any result was seen.
+  The owner set rule 1: one interrupt fewer counts as an improvement.
 
 One card goes through every version by itself while music plays, changing every 30 seconds. So a busy Mac, the cable and the DAC
 are nearly the same for all of them, and nobody has to swap cards.
 
 ## Result, on a Pi 4 with an Eitr 2
 
-At 20/0.5 ms over a cable, 4 windows of 10 s each, nothing missing in any version (`docs/data/quiet-pi-cable-20ms-2026-12-23.csv`):
+At 20/0.5 ms over a cable, 4 windows of 10 s each, nothing missing in any version (`docs/data/quiet-pi-cable-20ms.csv`):
 
 | Version | Interrupts a second | USB | Ethernet | Timer |
 |---|---|---|---|---|
@@ -61,10 +61,10 @@ any size the answer is UNSURE, and that size has to be run again. Memory is show
 ## After this
 
 - The winner goes on a normal card and plays for 10 minutes at 20/0.5 ms (the owner's choice; it was 30): nothing missing, or it doesn't
-  go into the main card. **Passed on 2026-12-23** over the cable at 44.1 kHz: 10 minutes in one stream, 0 missing, 0 dry, 0 late,
-  39 to 42 interrupts a second. At 192 kHz: 44 on average, counted for a minute (`docs/data/play-pi-cable-2026-12-23.txt`).
+  go into the main card. **Passed** over the cable at 44.1 kHz: 10 minutes in one stream, 0 missing, 0 dry, 0 late,
+  39 to 42 interrupts a second. At 192 kHz: 44 on average, counted for a minute (`docs/data/play-pi-cable.txt`).
   Four short windows can't show a fault that comes once in ten minutes.
-- **Unplugging the DAC**, found on 2026-12-23 after the ten minutes: the owner pulled it out and it didn't come back as it should.
+- **Unplugging the DAC**, found after the ten minutes: the owner pulled it out and it didn't come back as it should.
   ETA heard nothing from the Pi for over half a second both times, and the second time the receiver had been started again.
   - One cause was found on an emulated USB chip (`tests/unplug/`), and is mended. When a port reports a change, Linux's driver lets go of its
     lock for a moment. The sound core could then handle the same report again; driver and chip no longer agreed, and USB stopped.

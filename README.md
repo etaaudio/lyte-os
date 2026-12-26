@@ -4,7 +4,7 @@ A small operating system for the Raspberry Pi 4 with one job: take ETA audio fro
 it bit-perfect on a USB DAC. It is a cut-down Linux kernel and two small programs, runs from memory, and never
 writes to its SD card.
 
-**Status (2026-12-24):** 1.1. It was tried for a few minutes at 44.1 kHz on a real Pi 4 with one USB DAC, from a Mac with ETA. 1.0 played 44.1 and 192 kHz music on the same set-up. A Windows PC
+**Status:** 1.1. It was tried for a few minutes at 44.1 kHz on a real Pi 4 with one USB DAC, from a Mac with ETA. 1.0 played 44.1 and 192 kHz music on the same set-up. A Windows PC
 and other DACs haven't been tested properly yet. If the DAC is unplugged for long, the Pi may restart itself.
 
 ## The ETA system
@@ -38,7 +38,7 @@ Nobody expects it to sound different: the point is control, few interrupts, and 
 
 ## Measured
 
-On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable, 2026-12-23 and 24.
+On one Raspberry Pi 4 with one USB DAC (Schiit Eitr 2), playing 44.1 kHz from a Mac over a direct cable.
 Lyte OS counts these itself, every 10 seconds. Short runs on one set-up: a guide, not a promise.
 
 The card is the one called 1.1 here. Collecting became 1.0, Clang was the card before that, and the others are the steps from 0.1.0. How Collecting was
@@ -58,7 +58,7 @@ chosen, with every reading: `docs/designs/quiet-test.md`.
 | 1.0's way, on the 24th | 20 ms, 0.5 ms | 17.5 | 0 | 32 | **51** |
 | **1.1** | 20 ms, 0.5 ms | 12-16 | 0 | 2 | **15-20** |
 
-The last two are from the same morning. Why Ethernet was 22 one day and 32 the next hasn't been looked into.
+The last two were measured in one session. Why Ethernet was 22 in one session and 32 in another hasn't been looked into.
 
 The normal card stays at about 223 from 16 ms up, whatever the send cycle. The fast cards keep one core busy all the time,
 which an interrupt count doesn't show.

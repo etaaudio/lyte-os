@@ -1,10 +1,10 @@
 # Interrupts on the Pi: readings for our testing
 
-Not shown in any app (the owner's decision, 2026-12-23). Limit: under 200 a second in normal mode.
+Not shown in any app (the owner's decision). Limit: under 200 a second in normal mode.
 
 ## Measured on the real Pi
 
-2026-12-23, Pi 4, Eitr 2, over the cable from the Mac, one sender. `eta rx output`, each reading an average over 10 seconds.
+Pi 4, Eitr 2, over the cable from the Mac, one sender. `eta rx output`, each reading an average over 10 seconds.
 
 | Buffer | Send cycle | State | Total | arch_timer | xhci_hcd | eth0 | rests / stops |
 |---|---|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Left out: one reading of 266 taken while the buffer was probably being changed. 
 
 ### All 40 combinations
 
-2026-12-23, 09:10 to 09:26, `tests/measure.py`, 22 s each, playing; 44.1 kHz, except 192 kHz at 14 ms with 1 to 4 ms sends and 16 ms
+`tests/measure.py`, 22 s each, playing; 44.1 kHz, except 192 kHz at 14 ms with 1 to 4 ms sends and 16 ms
 with 0.25. Total interrupts a second:
 
 | Buffer | 0.25 ms sends | 0.5 | 1 | 2 | 4 |
@@ -39,7 +39,7 @@ with 0.25. Total interrupts a second:
 - Only the timer moves. The USB chip (99-100) and the network port (22-23) stay the same in every row.
 - One 10 s reading each: a difference of a few between two rows means nothing.
 
-**Older readings** (2026-12-22, 20 ms, no sources): 206 with nothing playing, 213 playing, 224 with the Mac on Wi-Fi. Why these
+**Older readings** (20 ms, no sources): 206 with nothing playing, 213 playing, 224 with the Mac on Wi-Fi. Why these
 are lower than 223 isn't known.
 
 **What counting costs:** read from the code, not measured: under 1 a second. The Pi counts every 10 seconds at a wake-up it
@@ -62,7 +62,7 @@ makes anyway, then sends each sender one message. `eta rx output` asks only the 
 
 **Don't use interrupts per send.** The total hardly changes with the send cycle, so more sends only make each one look cheaper.
 
-## The Clang card (2026-12-23)
+## The Clang card
 
 91 readings at 44 combinations of buffer and send cycle: **138 to 148 a second in all of them** (USB 100, Ethernet 20-23, timer
 16-23), 92 MB. The notick card had 153-155 at 20 ms with 0.5 ms sends; most of that difference is Ethernet (31-33 there), which isn't
@@ -92,21 +92,21 @@ there was another one.
 About 100 timer interrupts a second at 20 ms, one for each DAC wake-up. `stops` is close to `rests`, so Linux's clock does stop
 when the Pi rests. The cause isn't known.
 
-## Guess: the lowest possible (2026-12-23, not measured)
+## Guess: the lowest possible (not measured)
 
 - **With ETA's settings only:** 223, normal card, 16 ms or more. The send cycle doesn't change it. Fast card: about 250 at every size.
 - **Fast card's timer (111-119):** probably Linux's 100-a-second tick on the core that never sleeps (`CONFIG_HZ_100`, `NO_HZ_IDLE`).
   If so, `NO_HZ_FULL` on that core could bring the total to about 150.
-  **Emulator, 2026-12-23** (`tests/tick.c`, one core kept busy, no USB chip): today's card 99 on the busy core and 0 on the other;
+  **Emulator** (`tests/tick.c`, one core kept busy, no USB chip): today's card 99 on the busy core and 0 on the other;
   `NO_HZ_FULL` alone 0 and 99, so it only moved; with `kernel/0003-tick-let-both-cores-stop.patch` 0 and 4.
-  Every card has it since 2026-12-23.
-  **On the Pi, 2026-12-23:** 146 idle, 152-162 playing. At 20 ms with 0.5 ms sends 153-155 (USB 100, Ethernet 31-33, timer 20-21), 92 MB,
+  Every later card has it.
+  **On the Pi:** 146 idle, 152-162 playing. At 20 ms with 0.5 ms sends 153-155 (USB 100, Ethernet 31-33, timer 20-21), 92 MB,
   0 gaps and 0 late packets after 281 s of music, level 20.35 ms, -0.96 ppm.
 - **Fast card at 500 ms, 4 ms sends, on the Pi:** 242-249 (timer 110-113, USB 100, Ethernet 30-33), no gaps in a minute. Same as at 2 ms.
 - **Normal card:** USB reports every 20 ms instead of 10 would make 50 USB interrupts. If the unexplained timer interrupts follow the
   DAC wake-ups, they halve too: about 125 in total. It needs a buffer of about 26 to 30 ms, over the 20 ms goal.
 
-## Ethernet: 19 to 33 a second (2026-12-23)
+## Ethernet: 19 to 33 a second
 
 | Card and state | eth0 |
 |---|---|
@@ -118,7 +118,7 @@ The send cycle doesn't change it (0.125 and 4 ms: the same), so it isn't the mus
 chip's interrupts off. Likely, not measured: about 20 a second are the 50 ms limit on keeping them off (`gro_flush_timeout`), and the rest
 the Pi's own reports to the sender leaving. In normal mode those fall together with the shared wake-up more often.
 
-## The sound core collects (2026-12-23)
+## The sound core collects
 
 - **USB:** the sound core never sleeps, so it collects finished sound itself, once a millisecond. The chip is told not to interrupt for
   it (`kernel/0004-*.patch`). If nobody collects for 50 ms, new sound interrupts again. Plugging, unplugging and running dry always do.
@@ -127,7 +127,7 @@ the Pi's own reports to the sender leaving. In normal mode those fall together w
   the limit causes them, was wrong. It stays at 50.
 - `core1` in the list counts the interrupts that reach the sound core. It takes the place of `stops`.
 
-## What is left on core 0: Ethernet 22, timer 18 (2026-12-24, emulator only)
+## What is left on core 0: Ethernet 22, timer 18 (emulator only)
 
 Four runs of 10 s each, traced, 44.1 kHz, 20 ms, sends of 0.5 ms, a pretend HAT for a DAC. Interrupts a second on core 0:
 
@@ -147,7 +147,7 @@ Four runs of 10 s each, traced, 44.1 kHz, 20 ms, sends of 0.5 ms, a pretend HAT 
   Only a trace on the Pi can name the Pi's timers.
 - Idea for Ethernet, not built: clean up after a report when the next one is sent, and let the chip interrupt only when its queue is full.
 
-## The Ethernet test card, before the Pi (2026-12-24)
+## The Ethernet test card, before the Pi
 
 Branch `test-ethernet`, not for a release. A minute by turns: 30 s as 1.0, 30 s with sent packets collected when the next one goes out; then core 0's timers by name.
 
@@ -160,7 +160,7 @@ Branch `test-ethernet`, not for a release. A minute by turns: 30 s as 1.0, 30 s 
   GitHub's computer pausing fits that, but isn't proven.
 - **Only the Pi can show** the real count, and real music with the fix on.
 
-### On the Pi (2026-12-24)
+### On the Pi
 
 Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes. Raw: [ethernet-pi-raw.json](designs/ethernet-pi-raw.json).
 The first window after each switch is left out.
@@ -178,7 +178,7 @@ The first window after each switch is left out.
 - The likely reason for the tick, read in the code and not yet measured: core 0 can't stop its tick while clean-ups (RCU callbacks) wait. The next card, branch
   `test-timer`, saves those up (`RCU_LAZY`, `rcu_nocbs=0-1`).
 
-### The timer test card, before the Pi (2026-12-24)
+### The timer test card, before the Pi
 
 Branch `test-timer`, not for a release: the Ethernet fix always on, and the kernel's clean-ups (RCU) at once or saved up, by turns.
 
@@ -189,7 +189,7 @@ Branch `test-timer`, not for a release: the Ethernet fix always on, and the kern
 - **Not settled:** the test cards' kernel lost sound in 3 of 38 runs, 1.0's in 0 of 18 with this layout. That could be chance, or the list of timers, which only the test cards have.
 - **Not explained:** in the first emulator check both runs, side by side on a busy Mac, sent about 4 of 10 reports fewer in the window after the switch. It didn't come back in 3 later switches.
 
-### The timer test card on the Pi (2026-12-24)
+### The timer test card on the Pi
 
 Real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 3 minutes, the Ethernet fix always on. Raw: [timer-pi-raw.json](designs/timer-pi-raw.json).
 The first window after each switch is left out.
@@ -206,7 +206,7 @@ The first window after each switch is left out.
 - It is less than the 5 hoped for. `rcu_preempt` still goes off about 4 times a second with the clean-ups saved up half of the time, so something still asks for them at once. Not looked into.
 - With both: 51 to about 19. FreeBSD (βETA OS) had 16 at the same settings, on another day.
 
-### 1.1, before the Pi (2026-12-24)
+### 1.1, before the Pi
 
 Branch `quieter-core0`: 1.0 with both changes and nothing of the test cards. Not released.
 
@@ -218,7 +218,7 @@ Branch `quieter-core0`: 1.0 with both changes and nothing of the test cards. Not
 - **Fresh review of the network change:** nothing broken found, from reading only. It needs `BQL` and `CONFIG_PACKET` off; the build now insists.
 - **Failed once:** the figures came too late for the start-up check, with six emulators at once on a busy Mac. Alone, 1.0 and 1.1 both took 21 s. The whole set then passed.
 
-### 1.1 on the Pi (2026-12-24)
+### 1.1 on the Pi
 
 The try card, real music from ETA on the Mac over the cable, 44.1 kHz, 20 ms buffer, sends of 0.5 ms, 150 s. Raw: [lyte-1.1-pi-raw.json](designs/lyte-1.1-pi-raw.json).
 

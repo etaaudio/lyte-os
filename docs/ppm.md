@@ -5,7 +5,7 @@
 ## ETA's own figure is not a measurement
 
 `eta status` and `eta-tui` show "ppm vs the DAC". It is how hard the sender steers at that moment to hold the buffer at its size.
-2026-12-23, Mac to the real Pi, read every 5 seconds: it wandered between -176 and +78. With nothing being changed for over 4 minutes
+Mac to the real Pi, read every 5 seconds: it wandered between -176 and +78. With nothing being changed for over 4 minutes
 (20 ms, 0.25 ms sends) it went from -153 up to +78 and back to -8, still moving (`build/ppm.log`). So don't read a clock's error from it.
 
 ## The USB test card's figures
@@ -23,7 +23,7 @@ It says how fast the DAC runs against the Pi, not against true time: the Pi's ow
 
 ## Measured with it
 
-2026-12-23, real Pi 4 and Eitr 2, 44.1 kHz, from `build/usbtest-pi.log`:
+Real Pi 4 and Eitr 2, 44.1 kHz, from `build/usbtest-pi.log`:
 
 | Clocks | ppm |
 |---|---|
@@ -34,6 +34,6 @@ It says how fast the DAC runs against the Pi, not against true time: the Pi's ow
 Later readings on that card (+408, falling to +130) are wrong: the DAC catches up after sound ran out, and the average began too
 soon. The next build waits 15 seconds first.
 
-## Fast card playing, 2026-12-23 (2 ms, 0.125 ms sends)
+## Fast card playing (2 ms, 0.125 ms sends)
 
 ETA steering ppm, 2-minute averages: +0.5 (-27 to +86; -4 after the first half minute) and -4.6 (-29 to +16). DAC against the Mac from the played position: about -22, middle half of the pairs -78 to +1, so not settled.
