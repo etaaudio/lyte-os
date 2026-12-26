@@ -1,5 +1,6 @@
 /* Sends ETA's test signal ahead (SPEC 10.4) to the receiver on one network port, as a sender of songs does. The DAC at the other end judges it.
  * send_ahead <port> <seconds of sound> [gone from] [gone for] [lost packets in 1,000]: seconds in which nothing goes out or comes in.
+ * FILL=<seconds>: sends 100 times as fast for that long, to fill the receiver's memory, then closes the stream.
  * Ends well when all arrived, the song ended by itself and the receiver has its memory back. SPDX-License-Identifier: MIT */
 #define _GNU_SOURCE
 #include "eta_ahead.h"
@@ -49,6 +50,7 @@ static void nap(double t) { if (t > 0) nanosleep(&(struct timespec){ (time_t)t, 
 int main(int argc, char **argv)
 {
     if (argc < 3) return 2;
+    double fill = getenv("FILL") ? atof(getenv("FILL")) : 0;
     uint32_t idx = if_nametoindex(argv[1]);
     uint64_t end = (uint64_t)(atof(argv[2]) * RATE), memory = 0, sent = 0;
     if (argc > 4) { from_ = atof(argv[3]); for_ = atof(argv[4]); }
@@ -87,11 +89,16 @@ int main(int argc, char **argv)
     uint32_t seq = 0, gaps = 0, lists = 0;
     double due = 0, last = sec(), all = 0, hi = last;
     bool over = false;
-    uint64_t played = 0, after = 0;
+    uint64_t played = 0, after = 0, stored = 0;
     while (sec() - began < (double)end / RATE + for_ + 6 && !(over && after + (30 << 20) > memory)) {
         double now = sec();
-        due += (now - last) * 4 * RATE;   /* four times playing speed */
-        if (due > RATE / 5.) due = RATE / 5.;
+        due += (now - last) * (fill > 0 ? 100 : 4) * RATE;   /* four times playing speed */
+        if (due > RATE / (fill > 0 ? 1. : 5.)) due = RATE / (fill > 0 ? 1. : 5.);
+        if (fill > 0 && now - began > fill && !over) {
+            if (!stored) { stored = tx.arrived - tx.played; printf("stored %.0f of %.0f s\n", (double)stored / RATE, (double)grant / RATE); }
+            eta_ctrl_begin(m, sizeof m, ETA_T_CLOSE, 77); PUT(ETA_TAG_GENERATION, g, 2); out((size_t)eta_ctrl_finish(m));
+            due = 0;
+        }
         last = now;
         while (!over && due >= PER) {
             uint64_t pos;
@@ -118,6 +125,11 @@ int main(int argc, char **argv)
         }
         if (now - hi > .25) { hi = now; hello(); }
         nap(.004);
+    }
+    if (fill > 0) {
+        bool ok = over && stored > grant / 10 * 9 && after + (30 << 20) > memory;
+        printf("%s: %u lists of holes, %u gaps, ended %d, memory %.0f of %.0f MB back\n", ok ? "ok memory filled" : "FAILED", lists, gaps, over, (double)after / 1048576, (double)memory / 1048576);
+        return !ok;
     }
     bool ok = all > 0 && over && played == end && after + (30 << 20) > memory;
     printf("%s: all arrived after %.1f s, %.1f %% sent twice, %u lists of holes, %u gaps, played %.2f of %.2f s, ended %d, memory %.0f of %.0f MB back\n", ok ? "ok song sent ahead" : "FAILED",
