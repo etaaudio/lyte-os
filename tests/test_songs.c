@@ -298,7 +298,16 @@ int main(void)
     play(30);
     run(3); epoch++; hello(&pc, 1); run(.2);
     assert(!r.open && faded);
-    puts("ok taken over, started again, no link");
+    begin_test(0);
+    play(30);
+    run(3);
+    {   /* a second program on the sender's computer starts: the song isn't its business */
+        rx_addr next = pc;
+        next.port++;
+        epoch++; hello(&next, 3); epoch--; run(1);
+        assert(r.open && sg.on && !sg.ending && r.owner == 0 && !faded && !count(C_GAPS));
+    }
+    puts("ok taken over, started again, no link, a second program on the same computer");
 
     /* memory: what it grants, a song larger than that, and running short */
     begin_test(0);

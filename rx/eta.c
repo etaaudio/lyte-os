@@ -631,7 +631,7 @@ static bool on_open(peer *p, const eta_tlv_index *t, uint16_t epoch, uint64_t no
     return true;
 }
 
-static void on_hello(const uint8_t *b, size_t n, const eta_tlv_index *t, const rx_addr *from, uint64_t now)
+static void on_hello(const uint8_t *b, size_t n, const eta_tlv_index *t, const rx_addr *from, uint16_t epoch, uint64_t now)
 {
     const uint8_t *id = field(t, ETA_TAG_DEVICE_ID, ETA_DEVID_LEN);
     uint8_t v[256];
@@ -653,7 +653,7 @@ static void on_hello(const uint8_t *b, size_t n, const eta_tlv_index *t, const r
         *p = (peer){ .at = *from };
     }
     bool mine = r.open && r.owner == (int)(p - r.p);
-    if (mine && (!same(from, &p->at) || (id && p->has_id && memcmp(id, p->id, ETA_DEVID_LEN)))) end_stream();   /* it moved or started again */
+    if (mine && (!same(from, &p->at) || (sg.on && epoch != sg.epoch) || (id && p->has_id && memcmp(id, p->id, ETA_DEVID_LEN)))) end_stream();   /* it moved or started again */
     p->at = *from;
     p->heard = now;
     if ((p->has_id = id)) memcpy(p->id, id, ETA_DEVID_LEN);
@@ -672,8 +672,8 @@ void rx_packet(const uint8_t *b, size_t n, const rx_addr *from, uint64_t now)
         return;
     }
     if (eta_ctrl_hdr_read(b, n, &h) || eta_tlv_index_build(b, n, &t) < 0) return;
+    if (h.type == ETA_T_HELLO) { on_hello(b, n, &t, from, h.epoch, now); return; }
     if (sg.on && mine && h.epoch != sg.epoch) end_stream();   /* its program started again and doesn't know this stream */
-    if (h.type == ETA_T_HELLO) { on_hello(b, n, &t, from, now); return; }
     if (!p) {
         r.stranger.at = *from;
         if (r.np && (h.type == ETA_T_PROBE || h.type == ETA_T_OPEN)) send_error(&r.stranger, ETA_ERR_NOT_PAIRED, "say HELLO first", now);
