@@ -109,7 +109,7 @@ so it needs its own approval.
 
 ## Step 2, measured
 
-2026-12-23, real Pi 4 and Eitr 2, silence at 44.1 kHz, second core never sleeping, USB reports every 10 ms:
+Real Pi 4 and Eitr 2, silence at 44.1 kHz, second core never sleeping, USB reports every 10 ms:
 
 | Queued | Ran out in 30 s | In 10 minutes |
 |---|---|---|
@@ -145,7 +145,7 @@ Only sizes that pass a step go on to the next. If none is left, the project stop
 - After running dry it skips what is late, so the delay doesn't stay longer. The skip falls right after the click of running dry.
 - Tested: the rules and USB code in pretend time, ETA's own sender in the Linux copy (5 to 0.5 ms, no wrong sample), and starting in the
   emulator. Not tested: rates above 44.1 kHz in fast mode.
-- **First run on the real Pi, 2026-12-23:** 44.1 kHz at 2 ms with 0.125 ms sends, 246-255 interrupts/s, 92 MB. Two minutes without a gap,
+- **First run on the real Pi:** 44.1 kHz at 2 ms with 0.125 ms sends, 246-255 interrupts/s, 92 MB. Two minutes without a gap,
   then two minutes with 3 gaps, while the Mac's player fell behind 167 times (its queue was empty at a send). A later minute with only two readings
   taken: 3 more gaps, and 503 more sends with the player's queue empty, so the frequent readings weren't the cause. 1 ms and long plays: not measured.
 

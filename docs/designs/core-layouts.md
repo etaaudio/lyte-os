@@ -1,6 +1,6 @@
 # Which core does what, with music over the network
 
-2026-12-24, in an emulator on GitHub (`.github/workflows/cores.yml`, `tests/cores`). Not a Pi. 1.0 is unchanged.
+In an emulator on GitHub (`.github/workflows/cores.yml`, `tests/cores`). Not a Pi. 1.0 is unchanged.
 
 ETA's own sender plays a test signal over a pretend cable: 48 kHz, 20 ms buffer, sends of 0.5 ms, 20 s to settle, 40 s counted, two runs of each. Every sample
 that came out was checked. Raw: [core-layouts-raw.txt](core-layouts-raw.txt).
@@ -56,7 +56,7 @@ log has them. "4 cores, one for sound" missed one core the same way, but not the
 
 USB interrupts, the real network chip's, and how steady four real cores are. Nothing here is a reason to change 1.0.
 
-## Again, with the code after 1.2.0 (2026-12-25)
+## Again, with the code after 1.2.0
 
 The same 24 runs, still in the emulator. **23 were whole. One was not:** "4 cores, one job each, busy", round 1, had a jump in the sound, one gap, and ran dry
 twice while counting. Its second round was whole. The cause wasn't looked into; Lyte OS doesn't use that layout.
