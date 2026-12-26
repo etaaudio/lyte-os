@@ -55,3 +55,13 @@ log has them. "4 cores, one for sound" missed one core the same way, but not the
 ## What only a Pi can show
 
 USB interrupts, the real network chip's, and how steady four real cores are. Nothing here is a reason to change 1.0.
+
+## Again, with the code after 1.2.0 (2026-12-25)
+
+The same 24 runs, still in the emulator. **23 were whole. One was not:** "4 cores, one job each, busy", round 1, had a jump in the sound, one gap, and ran dry
+twice while counting. Its second round was whole. The cause wasn't looked into; Lyte OS doesn't use that layout.
+
+Lyte OS's own layout (2 cores, one for sound, busy) was whole both times, with 22 and 29 interrupts a second without USB, against 24 and 25 before. One of the two ran dry
+once while counting, though its recording was whole. It again had the fewest.
+
+The workflow's green mark says only that every run gave a result, not that the sound was whole: read `whole` in the raw lines.
