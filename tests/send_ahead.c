@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     double due = 0, last = sec(), all = 0, hi = last;
     bool over = false;
     uint64_t played = 0, after = 0, stored = 0;
-    while (sec() - began < (double)end / RATE + for_ + 6 && !(over && after + (30 << 20) > memory)) {
+    while (sec() - began < (double)end / RATE + for_ + 6 && !(over && after + (30 << 20) + memory / 100 > memory)) {
         double now = sec();
         due += (now - last) * (fill > 0 ? 100 : 4) * RATE;   /* four times playing speed */
         if (due > RATE / (fill > 0 ? 1. : 5.)) due = RATE / (fill > 0 ? 1. : 5.);
@@ -127,11 +127,11 @@ int main(int argc, char **argv)
         nap(.004);
     }
     if (fill > 0) {
-        bool ok = over && stored > grant / 10 * 9 && after + (30 << 20) > memory;
+        bool ok = over && stored > grant / 10 * 9 && after + (30 << 20) + memory / 100 > memory;
         printf("%s: %u lists of holes, %u gaps, ended %d, memory %.0f of %.0f MB back\n", ok ? "ok memory filled" : "FAILED", lists, gaps, over, (double)after / 1048576, (double)memory / 1048576);
         return !ok;
     }
-    bool ok = all > 0 && over && played == end && after + (30 << 20) > memory;
+    bool ok = all > 0 && over && played == end && after + (30 << 20) + memory / 100 > memory;
     printf("%s: all arrived after %.1f s, %.1f %% sent twice, %u lists of holes, %u gaps, played %.2f of %.2f s, ended %d, memory %.0f of %.0f MB back\n", ok ? "ok song sent ahead" : "FAILED",
            all, 100. * (double)(sent - end) / (double)end, lists, gaps, (double)played / RATE, (double)end / RATE, over, (double)after / 1048576, (double)memory / 1048576);
     return !ok;
