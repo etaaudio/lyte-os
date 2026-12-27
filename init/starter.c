@@ -101,11 +101,12 @@ static bool network_up(void)
     return ok;
 }
 
-/* A DAC plugged in later gets a new file that belongs to us: hand it over. */
+/* A DAC plugged in later gets a new file that belongs to us: hand it over. The Pi2AES card has a HAT's too. */
 static void give_usb(void)
 {
     glob_t g;
-    if (!glob("/dev/bus/usb/*/*", 0, NULL, &g))
+    glob("/dev/bus/usb/*/*", 0, NULL, &g);
+    if (!glob("/dev/snd/pcmC0D0p", GLOB_APPEND, NULL, &g) || g.gl_pathc)
         for (size_t i = 0; i < g.gl_pathc; i++) {
             struct stat st;
             if (!stat(g.gl_pathv[i], &st) && st.st_uid != RX_USER && chown(g.gl_pathv[i], RX_USER, RX_USER))
