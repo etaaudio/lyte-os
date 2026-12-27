@@ -5,6 +5,7 @@ Lyte OS contains, or is built from:
   built by build.sh with the settings in kernel/. Those patches are
   GPL-2.0 too, not MIT. Anyone who gets a card or device
   with it must be able to get this source.
+  The Pi2AES card's sound driver (rpi-wm8804-soundcard, wm8804) and overlay (hifiberry-digi-pro) are part of it, unchanged.
 - Raspberry Pi start-up files (start4.elf, fixup4.dat), under LICENCE.broadcom, only for Raspberry Pi devices.
   https://github.com/raspberrypi/firmware at 1.20260915.
 - ETA, MIT, Copyright (c) 2026 etaaudio: https://github.com/etaaudio/eta-protocol at the commit that

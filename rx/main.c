@@ -5,6 +5,9 @@
 #include "net.h"
 #include "settings.h"
 #include "usb.h"
+#ifdef LYTE_HAT
+#include "either.h"
+#endif
 #include <fcntl.h>
 #include <grp.h>
 #include <poll.h>

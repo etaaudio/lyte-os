@@ -1,9 +1,8 @@
 # Lyte OS's cores used in several ways while music comes over the network, in an emulator. Makes no card and no release.
+# An experiment of 26 jobs, so only by hand: on a push it also ran for every new branch and tag.
 name: Core layouts
 on:
   workflow_dispatch:
-  push:
-    paths: ["tests/cores/**", ".github/workflows/cores.yml"]
 permissions:
   contents: read
 concurrency:
