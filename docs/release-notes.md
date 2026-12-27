@@ -6,7 +6,7 @@ A small system for the Raspberry Pi 4 with one job: ETA in from a direct network
 
 **You need:** a Raspberry Pi 4, a USB DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer; 1.2.0 for playing in sync, 1.2.7 for "Stored".
 
-**Only for the Raspberry Pi 4 with a USB DAC.** For a HoloAudio Red take [Lyte OS (red)BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-red-beta), for a Pi2AES [Lyte OS (Pi2AES) BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-pi2aes-beta).
+**Only for the Raspberry Pi 4 with a USB DAC.** For a HoloAudio Red take [Lyte OS (red)BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-red-beta), for a Pi2AES [Lyte OS (Pi2AES) ALPHA](https://github.com/etaaudio/lyte-os/releases/tag/v2.0.0-pi2aes-alpha).
 
 **New in 2.0.0: it stores whole songs.** With ETA Player on the Mac and its play mode "Stored", the Pi keeps whole songs in its memory, all of it but 100 MB, and plays on when the network is weak or gone for a while. For everything else, nothing changes, and it won't sound different.
 
