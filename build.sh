@@ -123,6 +123,7 @@ mkdir -p ~/out $OUT ~/inc
 # musl has no kernel headers; lend it the system's, after its own.
 ln -sfn /usr/include/linux ~/inc/linux; ln -sfn /usr/include/sound ~/inc/sound; ln -sfn /usr/include/asm-generic ~/inc/asm-generic
 ln -sfn /usr/include/aarch64-linux-gnu/asm ~/inc/asm
+[ ! -d /usr/lib/ccache ] || export PATH=/usr/lib/ccache:$PATH   # on GitHub: ci.yml keeps what it compiled
 flags="-std=c11 -O2 -Wall -Wextra -Werror -static -s -fstack-protector-strong -idirafter $HOME/inc"
 musl-gcc $flags init/starter.c -o $OUT/starter
 if [ "$V" != -usbtest ]; then musl-gcc $flags $card rx/{main,net,eta}.c $dacs eta-protocol/common/eta_{proto,timeline}.c -o $OUT/receiver

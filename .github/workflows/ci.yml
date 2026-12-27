@@ -19,13 +19,21 @@ jobs:
   tested:   # the pull request had exactly these files and passed: not tested again
     if: github.event_name == 'push' && github.ref_name == 'main' && !inputs.ref   # inputs.ref: a newer part, always tested
     uses: etaaudio/ETA/.github/workflows/tested.yml@main
-  card:
+  card:   # the normal one and the Pi2AES one, side by side
+    name: ${{ matrix.name }}
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.same != 'true' }}
     runs-on: ubuntu-24.04-arm
     container: debian:13
-    timeout-minutes: 90   # two cards
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: card, build: '', emulate: emulate, file: lyte-os-card }
+          - { name: card (Pi2AES), build: pi2aes, emulate: emulate-pi2aes, file: lyte-os-pi2aes-card }
     env:
+      CCACHE_DIR: /ccache   # the kernel's parts that didn't change aren't compiled again
       SLOW: 2   # the emulator gets twice the time it needs on a Mac
     steps:
       - name: Tools
@@ -33,7 +41,7 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             sudo git ca-certificates curl perl gcc libc6-dev python3 \
-            python3-venv make ninja-build pkg-config libglib2.0-dev flex bison xz-utils bzip2
+            python3-venv ccache make ninja-build pkg-config libglib2.0-dev flex bison xz-utils bzip2
       - uses: actions/cache@v6
         id: qemu
         with:
@@ -56,26 +64,24 @@ jobs:
           ref: ${{ inputs.ref }}
           submodules: recursive
           persist-credentials: false
-      - run: ./build.sh
-      - run: ./build.sh emulate
-      - run: ./build.sh pi2aes
-      - run: ./build.sh emulate-pi2aes
+      - uses: actions/cache@v6
+        with:
+          path: /ccache
+          key: ccache-${{ matrix.file }}-${{ hashFiles('build.sh', 'kernel/**') }}
+          restore-keys: ccache-${{ matrix.file }}-
+      - run: ./build.sh ${{ matrix.build }}
+      - run: ccache -s
+      - run: ./build.sh ${{ matrix.emulate }}
       - uses: actions/upload-artifact@v7
         with:
-          name: lyte-os-card
-          path: build/lyte-os-card.img
-          if-no-files-found: error
-          retention-days: 30
-      - uses: actions/upload-artifact@v7
-        with:
-          name: lyte-os-pi2aes-card
-          path: build/lyte-os-pi2aes-card.img
+          name: ${{ matrix.file }}
+          path: build/${{ matrix.file }}.img
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: logs
+          name: logs ${{ matrix.file }}
           path: build/**/*.log
   play:   # ETA's own Linux sender plays to the receiver over a pretend cable; every sample must arrive
     needs: tested
