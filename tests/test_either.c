@@ -48,7 +48,7 @@ int main(void)
     usb_there = true;
     assert(usb_open() && all_are(0));
     usb_there = hat_there = false;
-    assert(!usb_open() && !strcmp(usb_why(), "no usb; no hat"));
+    assert(!usb_open() && !strcmp(usb_why(), "no usb, no hat"));
     usb_there = hat_there = true;
     assert(usb_open() && usb_send());
     usb_there = false;

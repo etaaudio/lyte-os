@@ -197,7 +197,7 @@ build() {
         vm sh -c 'tar cf - -C ~/linux .git' >"$kept.part" && mv "$kept.part" "$kept"
     fi
     say "SD card files"
-    local at=build${V:+/${V#-}} img=lyte-os$V-card.img line
+    local at=build${V:+/${V#-}} img=lyte-os$V-card.img line drivers="disable-bt disable-wifi"
     line=$(cat boot/lyte.txt)
     [ "$V" != -usbtest ] || line="$line lyte.test=usb"
     rm -rf $at/sdcard && mkdir -p $at/sdcard
@@ -208,7 +208,10 @@ build() {
     cp work/downloads/firmware/* boot/config.txt $at/sdcard/
     echo "$line" >$at/sdcard/lyte.txt
     # The HAT may name an overlay itself; ours is the one that counts. Without a HAT it finds nothing, and USB plays.
-    [ -n "$V" ] || printf 'force_eeprom_read=0\ndtoverlay=hifiberry-digi-pro\n' >>$at/sdcard/config.txt
+    if [ -z "$V" ]; then
+        printf 'force_eeprom_read=0\ndtoverlay=hifiberry-digi-pro\n' >>$at/sdcard/config.txt
+        drivers="$drivers hifiberry-digi-pro"
+    fi
     # The same files as one card image: a 63 MB FAT32 partition, starting 1 MB in.
     tar cf - $TAR -C $at/sdcard . | vm sh -c 'set -e; export PATH=$PATH:/usr/sbin
         rm -rf ~/card ~/card.img; mkdir ~/card; tar xf - -C ~/card; truncate -s 64M ~/card.img
@@ -216,6 +219,7 @@ build() {
         mkfs.vfat -F 32 -s 1 -n LYTE-OS -i 4c595445 --offset 2048 -h 2048 ~/card.img 64512 >/dev/null
         mcopy -s -i ~/card.img@@1M ~/card/* ::/
         cat ~/card.img' >build/$img
+    vm sh -c 'sh ~/lyte/tests/card.sh ~/card.img ~/out'$V'/sdcard/overlays '"$drivers" || die "the card image is not complete"
     (cd $at/sdcard && find . -type f | sort | xargs ls -l | awk '{print $5, $9}')
     printf '\nDone. Write build/%s to a spare SD card with Raspberry Pi Imager.\n' "$img"
 }
@@ -238,10 +242,10 @@ emulate() {
     [ -f build/sdcard/lyte.img ] || die "build first: ./build.sh"
     local a b c d q h r=0
     # A sender on the emulated cable: message and field numbers come from ETA's own list.
-    python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
+    python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DAC_NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
     emulate_one normal 30 'ok two cores' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
         'fast mode, buffer 20 ms, user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' \
-        'no DAC: nothing on USB; no HAT: the Pi2AES was not found' 'up to [0-9]+ MB for songs' & a=$!
+        'no DAC: nothing on USB, no Pi2AES' 'up to [0-9]+ MB for songs' & a=$!
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
     emulate_one freeze 60 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
     emulate_one spoiled 30 'FAIL two cores: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
