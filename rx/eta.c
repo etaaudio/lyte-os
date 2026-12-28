@@ -29,6 +29,9 @@ static struct {
     uint16_t epoch;
     uint32_t max_packet;
     rx_format f[RX_FORMATS];
+    rx_format no[RX_FORMATS], refused;   /* what the DAC refuses although it lists it; what it refused last */
+    unsigned nno, times;    /* how many; how often in a row */
+    uint64_t gone;          /* since when there is no DAC */
     peer p[PEERS];
     int np;
     peer stranger;          /* only for how often it is answered */
@@ -272,11 +275,19 @@ static void end_stream(void)
     sg.over = sg.fade ? 0 : sg.now;
 }
 
+static bool among(const rx_format *f, unsigned n, uint8_t format, uint32_t rate)
+{
+    for (unsigned i = 0; i < n; i++) if (f[i].format == format && f[i].rate == rate) return true;
+    return false;
+}
+
 void rx_dac(const char *name, const rx_format *f, unsigned n)
 {
-    r.nf = n < RX_FORMATS ? n : RX_FORMATS;
-    if (n) memcpy(r.f, f, r.nf * sizeof *f);
-    else stop();
+    if (!n && r.nf) r.gone = sg.now;
+    if (n && sg.now - r.gone > 2000 * MS) r.nno = r.times = 0;   /* unplugged, not only started again: it may take everything now */
+    r.nf = 0;
+    for (unsigned i = 0; i < n && r.nf < RX_FORMATS; i++) if (!among(r.no, r.nno, f[i].format, f[i].rate)) r.f[r.nf++] = f[i];
+    if (!n) stop();
     strncpy(r.dac, name, sizeof r.dac - 1);
     for (int i = 0; i < r.np; i++) send_caps(&r.p[i]);
 }
@@ -590,7 +601,14 @@ static bool on_open(peer *p, const eta_tlv_index *t, uint16_t epoch, uint64_t no
         end_stream();
         if (sg.on) return false;
         sg.told = false;
-        if (!rx_output(fmt, rate)) { rx_dac("DAC lost while changing format", NULL, 0); return true; }
+        if (!rx_output(fmt, rate)) {
+            r.times = among(&r.refused, 1, *f, rate) ? r.times + 1 : 1;
+            r.refused = (rx_format){ *f, rate };
+            if (r.times == 3 && r.nno < RX_FORMATS) r.no[r.nno++] = r.refused;   /* CAPS lists it no more, so the sender takes another */
+            rx_dac("DAC lost while changing format", NULL, 0);
+            return true;
+        }
+        r.times = 0;
         r.gen = gen;
         r.owner = me;
         r.fmt = fmt;

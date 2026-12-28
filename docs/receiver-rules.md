@@ -18,6 +18,7 @@ Written against ETA's `docs/SPEC.md`, revision 1.11, and `linux/eta-rx`, both at
 | 6.2 | Unknown fields are skipped; a repeated field counts once, the last one | E |
 | 7.2 | A message without its required fields is dropped | E |
 | 7.3 | CAPS answers HELLO, and is sent again when the DAC comes or goes. One ERROR a second at most | E |
+| 7.3, 9.1 | A format the DAC refuses three times in a row, although it lists it, is left out of CAPS, so the sender takes another one. It is back once the DAC was away for 2 seconds | E |
 | 7.3 | A repeated OPEN is answered again and changes nothing. A CLOSE for another stream changes nothing | E |
 | 7.3 | STATUS every 100 ms, in every state, once paired | E, P |
 | 8.1 | Playback starts at the buffer level | E |
