@@ -25,7 +25,7 @@ Written against ETA's `docs/SPEC.md`, revision 1.11, and `linux/eta-rx`, both at
 | 8.3 | PROBE is answered with the same size | P |
 | 10.1 | The play position counts silence like sound. "Running" is 1 only while the stream's own sound plays | E, P |
 | 10.3 | A group, on the normal card (fast mode): STATUS says how long after a cycle came the DAC plays it. With a leader's figure (SYNC) it holds the same: one frame left out or played twice at a time (two for DSD inside PCM), and one jump if it is more than 2 ms off. 2 s without SYNC and it plays by itself again. Leading, it never changes a frame. A figure over 550 ms is ignored, and so is a packet that comes over 0.5 ms off the usual, unless that lasts 0.2 s | E, **G** |
-| 11 | Up to 8 paired senders, told apart by DEVICE_ID, then address and port. One plays at a time: another's OPEN gets BUSY, or takes over if it carries TAKEOVER, and the first is told TAKEN_OVER. STATUS goes to all | E, M |
+| 11 | Up to 8 paired senders, told apart by DEVICE_ID, then address and port. One plays at a time: another's OPEN gets BUSY, or takes over if it carries TAKEOVER, and the first is told TAKEN_OVER. That also counts while the next song waits for the end of the last (10.4). STATUS goes to all | E, `tests/test_songs.c`, M |
 | 11.1 | A sender is known by its ID. If it comes from a new address, the old stream ends and it is answered there | E |
 | 11.3 | Another sender on the same computer replaces the first, unless music is playing | E |
 | 12.2 | States and what each message does in them. A new OPEN drops sound not yet handed to the DAC | E |

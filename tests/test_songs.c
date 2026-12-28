@@ -39,6 +39,7 @@ static uint16_t gen, epoch = 7;
 static uint8_t m[1500], st_state;
 static uint64_t st_pos, granted, sent;
 static bool st_gen, opened, taken, sending = true, plain;
+static uint16_t other_told;   /* the last ERROR to the other sender */
 static uint32_t seq;
 static bool dsd;
 static uint32_t word(uint64_t p, int ch)   /* the song: never silence */
@@ -138,9 +139,14 @@ static void step(void)   /* 1 ms */
     for (int i = 0; i < Q; i++) if (net[i].n && net[i].at <= now) {
         struct pkt *p = &net[i];
         size_t n = p->n;
-        p->n = 0;
         if (p->up) rx_packet(p->b, n, &p->a, now);
         else if (same(&p->a, &pc)) from_receiver(p->b, n);
+        else if (p->b[3] == ETA_T_ERROR) {
+            eta_tlv_index t;
+            assert(!eta_tlv_index_build(p->b, n, &t));
+            other_told = eta_get16(t.v[ETA_TAG_ERROR_CODE]);
+        }
+        p->n = 0;   /* not before: the answer must not take its place */
     }
     double before = queue;
     queue -= RATE / 1000.;
@@ -198,6 +204,16 @@ static void begin_test(int per_thousand)
     queue = 0; epoch = 7;
     hello(&pc, 1); hello(&pc, 1); hello(&pc, 1);
     run(.3);
+}
+
+static void next_song(void)   /* 5 s long, asked for while the end of the last still plays */
+{
+    play(10);
+    run(3);
+    ask_close(); run(.001);
+    gen++; opened = false; tx.end = 5 * RATE;
+    ask_open(&pc, false); run(.005);
+    assert(sg.on && sg.ending && !opened);
 }
 
 int main(void)
@@ -277,6 +293,32 @@ int main(void)
     run(8);
     assert(heard == 5 * RATE && !wrong && !jumped && !faded);
     puts("ok pause, and the next song");
+
+    /* the next song waits for the end of the last, and just then another sender asks: it isn't its turn, unless it takes over */
+    for (int take = 0; take < 2; take++) {
+        begin_test(0);
+        hello(&other, 2);
+        next_song();
+        gen += 100; plain = true; other_told = 0;
+        ask_open(&other, take);
+        gen -= 100; plain = false;
+        run(.05);
+        assert(take ? taken && r.open && r.owner == 1 : other_told == ETA_ERR_BUSY && !taken && opened && r.owner == 0);
+        hear_from(0);
+        run(8);
+        assert(take || (heard == 5 * RATE && !wrong && !jumped));
+    }
+    puts("ok nobody else's turn between two songs");
+
+    /* the DAC is unplugged just then: that song doesn't come back after a later one */
+    begin_test(0);
+    next_song();
+    rx_dac("", NULL, 0);
+    rx_dac("Eitr", (rx_format[]){ { ETA_FMT_S32_LE, RATE } }, 1);
+    play(10);
+    run(3); ask_close(); run(.3);
+    assert(!r.open && st_state == ETA_ST_IDLE);
+    puts("ok the DAC unplugged between two songs");
 
     /* DSD inside PCM: never scaled */
     begin_test(0);

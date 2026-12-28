@@ -255,6 +255,7 @@ static void stop(void)   /* at once */
 {
     if (sg.on) { sg.told = true; sg.gen = r.gen; }
     r.open = r.on = r.started = sg.on = sg.ending = false;
+    sg.next_n = 0;
 }
 
 static bool song_dop(void);
@@ -438,12 +439,9 @@ static void songs_tick(uint64_t now)
 {
     sg.now = now;
     if (sg.on && sg.ending && sg.over && now >= sg.over) {
+        size_t n = sg.next_n;
         stop();
-        if (sg.next_n) {
-            size_t n = sg.next_n;
-            sg.next_n = 0;
-            rx_packet(sg.next, n, &sg.next_from, now);
-        }
+        if (n) rx_packet(sg.next, n, &sg.next_from, now);
     } else if (sg.on && !sg.ending && !sg.playing && now - sg.waits > 2000 * MS && eta_ahead_arrived_to(&song) == song.base) {
         if (song.n) { eta_ahead_pass(&song, song.hole[0].to); sg.waits = now; }   /* nobody fills it: play what is behind it */
         else if (now - r.last_audio > 2000 * MS) end_stream();
@@ -584,9 +582,10 @@ static bool on_open(peer *p, const eta_tlv_index *t, uint16_t epoch, uint64_t no
             send_error(p, ETA_ERR_BAD_PACKET_SIZE, "packet size, packets per cycle or cycle", now);
             return true;
         }
-        if (r.open && r.owner != me) {   /* the newest music wins; a sender that only tries again doesn't */
+        peer *first = r.open ? &r.p[r.owner] : sg.next_n ? peer_at(&sg.next_from) : NULL;   /* who plays, or whose next song waits for the end of the last */
+        if (first && first != p) {   /* the newest music wins; a sender that only tries again doesn't */
             if (!t->v[ETA_TAG_TAKEOVER]) { send_error(p, ETA_ERR_BUSY, "playing from another sender", now); return true; }
-            send_error(&r.p[r.owner], ETA_ERR_TAKEN_OVER, "another sender started playing", now);
+            send_error(first, ETA_ERR_TAKEN_OVER, "another sender started playing", now);
         }
         end_stream();
         if (sg.on) return false;
