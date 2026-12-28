@@ -1,6 +1,5 @@
 # Builds the card on an Arm computer, in the same Debian as the Mac's Linux copy, and starts it in the emulator.
-# update-parts.yml runs it on a newer eta-protocol. A tag like v0.1.0 (the number in VERSION) also makes a draft release of it, if every check passed;
-# v0.1.0-pi2aes-alpha makes one of the Pi2AES card instead.
+# update-parts.yml runs it on a newer eta-protocol. A tag like v0.1.0 (the number in VERSION) also makes a draft release of it, if every check passed.
 name: Build the card
 on:
   push:
@@ -19,19 +18,12 @@ jobs:
   tested:   # the pull request had exactly these files and passed: not tested again
     if: github.event_name == 'push' && github.ref_name == 'main' && !inputs.ref   # inputs.ref: a newer part, always tested
     uses: etaaudio/ETA/.github/workflows/tested.yml@main
-  card:   # the normal one and the Pi2AES one, side by side
-    name: ${{ matrix.name }}
+  card:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.same != 'true' }}
     runs-on: ubuntu-24.04-arm
     container: debian:13
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: card, build: '', emulate: emulate, file: lyte-os-card }
-          - { name: card (Pi2AES), build: pi2aes, emulate: emulate-pi2aes, file: lyte-os-pi2aes-card }
     env:
       CCACHE_DIR: /ccache   # the kernel's parts that didn't change aren't compiled again
       SLOW: 2   # the emulator gets twice the time it needs on a Mac
@@ -67,21 +59,21 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: /ccache
-          key: ccache-${{ matrix.file }}-${{ hashFiles('build.sh', 'kernel/**') }}
-          restore-keys: ccache-${{ matrix.file }}-
-      - run: ./build.sh ${{ matrix.build }}
+          key: ccache-lyte-os-card-${{ hashFiles('build.sh', 'kernel/**') }}
+          restore-keys: ccache-lyte-os-card-
+      - run: ./build.sh
       - run: ccache -s
-      - run: ./build.sh ${{ matrix.emulate }}
+      - run: ./build.sh emulate
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.file }}
-          path: build/${{ matrix.file }}.img
+          name: lyte-os-card
+          path: build/lyte-os-card.img
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: logs ${{ matrix.file }}
+          name: logs
           path: build/**/*.log
   play:   # ETA's own Linux sender plays to the receiver over a pretend cable; every sample must arrive
     needs: tested
@@ -114,17 +106,16 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ contains(github.ref_name, '-pi2aes-') && 'lyte-os-pi2aes-card' || 'lyte-os-card' }}
+          name: lyte-os-card
           path: cards
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v=$(cat VERSION) title="Lyte OS $v" notes=docs/release-notes.md
-          case "$GITHUB_REF_NAME" in "v$v-pi2aes-"*) v=${GITHUB_REF_NAME#v} title="Lyte OS (Pi2AES) ALPHA" notes=docs/release-notes-pi2aes.md ;; esac
+          v=$(cat VERSION)
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "VERSION says $v, the tag $GITHUB_REF_NAME"; exit 1; }
           eta=$(cat eta-protocol/VERSION)
           cd cards; mv ./*.img "lyte-os-$v-card.img"
           xz -T0 ./*.img; sha256sum -- *.xz > SHA256SUMS; cat SHA256SUMS; cd ..
-          sed "s/@V@/$v/g; s/@ETA@/$eta/g" "$notes" > notes.md
-          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "$title" --notes-file notes.md
+          sed "s/@V@/$v/g; s/@ETA@/$eta/g" docs/release-notes.md > notes.md
+          gh release create "$GITHUB_REF_NAME" cards/* --draft --prerelease --verify-tag --title "Lyte OS $v" --notes-file notes.md

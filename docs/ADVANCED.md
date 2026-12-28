@@ -3,7 +3,7 @@
 [Back to the simple page](../README.md)
 
 A small operating system for the Raspberry Pi 4 with one job: take ETA audio from the network cable and play
-it bit-perfect on a USB DAC. It is a cut-down Linux kernel and two small programs, runs from memory, and never
+it bit-perfect on a USB DAC or a Pi2AES. It is a cut-down Linux kernel and two small programs, runs from memory, and never
 writes to its SD card.
 
 **Status:** 1.1. It was tried for a few minutes at 44.1 kHz on a real Pi 4 with one USB DAC, from a Mac with ETA. 1.0 played 44.1 and 192 kHz music on the same set-up. A Windows PC
@@ -26,7 +26,10 @@ changes, GitHub builds and starts the card with it, and only then moves Lyte OS 
 
 ## The card
 
-There is one card, `lyte-os-card.img`. It makes **about 18 interrupts a second** while playing, measured on a real Pi (1.0: 39 to 51):
+There is one card, `lyte-os-card.img`, for a USB DAC or a Pi2AES (alpha: not yet tried on a real one). Until 2.4.0 the Pi2AES had a card of its own.
+The USB DAC plays if it is found within 5 seconds of the start, otherwise the Pi2AES. What has played once stays until the next start.
+
+It makes **about 18 interrupts a second** while playing to a USB DAC, measured on a real Pi with 1.1, before the Pi2AES's driver was in it (1.0: 39 to 51):
 
 - It starts with a 20 ms buffer. Choose another, down to 0.5 ms, in `eta-tui` (`b`). At 2 ms and less the music still has gaps.
 - One processor core does nothing but sound and never rests. A second one does everything else.

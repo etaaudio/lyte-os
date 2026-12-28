@@ -1,4 +1,4 @@
-/* The Pi2AES card's DAC, for main.c alone: a USB DAC, or the HAT if there is none USB_FIRST_NS after the start. What has played once
+/* The card's DAC, for main.c alone: a USB DAC, or the HAT if there is none USB_FIRST_NS after the start. What has played once
  * stays until the next start: pulling out the USB DAC must not send the music, at its volume, to other speakers.
  * SPDX-License-Identifier: MIT */
 #ifndef LYTE_EITHER_H
