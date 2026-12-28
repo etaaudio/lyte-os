@@ -1,14 +1,12 @@
 #!/bin/bash
 # Builds Lyte OS. Never writes to a disk or card. On a Mac it builds in a Linux copy (setup-mac.sh); on Arm Debian 13,
 # as on GitHub (.github/workflows/ci.yml), right there: it then needs sudo, git, curl, perl and QEMU 11.2 or newer.
-#   ./build.sh           build/lyte-os-card.img, for Raspberry Pi Imager, and the same files in build/sdcard
+#   ./build.sh           build/lyte-os-card.img, for Raspberry Pi Imager, and the same files in build/sdcard. It plays to a USB DAC or a Pi2AES
 #   ./build.sh test      quick checks of the settings and the ETA rules, on the Mac (the USB check runs in every build)
 #   ./build.sh play      ETA's own sender plays to the receiver, in the Linux copy
 #   ./build.sh mac       ETA's Mac sender plays to the receiver rules, on this Mac 
 #   ./build.sh usbtest   build/lyte-os-usbtest-card.img: how late the Pi can hand over sound (docs/designs/fast-mode.md, step 2)
-#   ./build.sh emulate   start the result in the emulator and check it
-#   ./build.sh pi2aes    build/lyte-os-pi2aes-card.img: for the Pi2AES HAT or a USB DAC
-#   ./build.sh emulate-pi2aes   start that one in the emulator, which has neither, and check it
+#   ./build.sh emulate   start the result in the emulator, which has neither, and check it
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f eta-protocol/common/eta_proto.h ] || git submodule update --init   # cloned without --recursive
@@ -112,9 +110,9 @@ EOF
     cat <<'EOF'
 pkgs="build-essential bison flex bc git libssl-dev musl-tools linux-libc-dev python3 patch fdisk dosfstools mtools clang lld llvm"
 echo "== Programs"
-OUT=~/out$V SRC=~/linux-clang make="make -s LLVM=1"   # V: "", "-usbtest" or "-pi2aes"
+OUT=~/out$V SRC=~/linux-clang make="make -s LLVM=1"   # V: "" or "-usbtest"
 dacs=rx/usb.c card="" extra=""
-if [ "$V" = -pi2aes ]; then dacs="rx/usb.c rx/hat.c" card=-DLYTE_HAT extra=hifiberry-digi-pro; fi
+if [ -z "$V" ]; then dacs="rx/usb.c rx/hat.c" card=-DLYTE_HAT extra=hifiberry-digi-pro; fi
 if ! dpkg -s $pkgs >/dev/null 2>&1; then
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
@@ -202,7 +200,6 @@ build() {
     local at=build${V:+/${V#-}} img=lyte-os$V-card.img line
     line=$(cat boot/lyte.txt)
     [ "$V" != -usbtest ] || line="$line lyte.test=usb"
-    [ "$V" != -pi2aes ] || line=$(sed 's/name=Lyte-OS/name=Lyte-Pi2AES/' boot/lyte.txt)
     rm -rf $at/sdcard && mkdir -p $at/sdcard
     vm sh -c 'tar cf - -C ~/out'$V'/sdcard .' | tar xf - -C $at/sdcard
     vm sh -c 'cat ~/out'$V'/kernel.config' >$at/kernel.config
@@ -210,8 +207,8 @@ build() {
     vm sh -c 'cat ~/out'$V'/tick.cpio' >$at/tick.cpio
     cp work/downloads/firmware/* boot/config.txt $at/sdcard/
     echo "$line" >$at/sdcard/lyte.txt
-    # The HAT may name an overlay itself; ours is the one that counts.
-    [ "$V" != -pi2aes ] || printf 'force_eeprom_read=0\ndtoverlay=hifiberry-digi-pro\n' >>$at/sdcard/config.txt
+    # The HAT may name an overlay itself; ours is the one that counts. Without a HAT it finds nothing, and USB plays.
+    [ -n "$V" ] || printf 'force_eeprom_read=0\ndtoverlay=hifiberry-digi-pro\n' >>$at/sdcard/config.txt
     # The same files as one card image: a 63 MB FAT32 partition, starting 1 MB in.
     tar cf - $TAR -C $at/sdcard . | vm sh -c 'set -e; export PATH=$PATH:/usr/sbin
         rm -rf ~/card ~/card.img; mkdir ~/card; tar xf - -C ~/card; truncate -s 64M ~/card.img
@@ -243,7 +240,8 @@ emulate() {
     # A sender on the emulated cable: message and field numbers come from ETA's own list.
     python3 -I tests/hello.py 47201 47202 $(sed -nE 's/^.*ETA_(T|TAG)_(HELLO|CAPS|STATUS|VERSIONS|NAME|DEVICE_ID|OUTPUTS) *= *(0x[0-9A-Fa-f]+|[0-9]+).*/\2=\3/p' eta-protocol/common/eta_proto.h) & h=$!
     emulate_one normal 30 'ok two cores' 'ok watchdog' 'ok network port' 'FAIL USB chip' 'programs running: 2' \
-        'fast mode, buffer 20 ms, user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' & a=$!
+        'fast mode, buffer 20 ms, user 1000' 'ok network open' 'interrupts: [0-9]+ a second' 'memory: [1-9][0-9.]* MB used of [1-9]' 'no suitable DAC found' \
+        'no DAC: nothing on USB; no HAT: the Pi2AES was not found' 'up to [0-9]+ MB for songs' & a=$!
     emulate_one stop 30 'receiver stopped: exit 7' 'receiver started' & b=$!
     emulate_one freeze 60 'receiver hangs: stopping it' 'receiver stopped: signal 9' & c=$!
     emulate_one spoiled 30 'FAIL two cores: cores 0-3' '1 bad setting' 'buffer 20 ms' 'NOT READY' & d=$!
@@ -276,7 +274,5 @@ test) run_tests ;;
 play) play ;;
 mac) get_sender; tests/mac.sh build/eta-sender ;;
 emulate) emulate ;;
-pi2aes) V=-pi2aes; build ;;
-emulate-pi2aes) V=-pi2aes; emulate_one hat 30 'ok two cores' 'ok network port' 'FAIL USB chip' 'no DAC: nothing on USB; no HAT: the Pi2AES was not found' 'up to [0-9]+ MB for songs' 'programs running: 2' 'interrupts: [0-9]+ a second'; tick 10 ;;
-*) die "use: ./build.sh [test|play|mac|emulate|usbtest|pi2aes|emulate-pi2aes]" ;;
+*) die "use: ./build.sh [test|play|mac|emulate|usbtest]" ;;
 esac

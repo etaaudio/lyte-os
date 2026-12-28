@@ -1,14 +1,26 @@
-A small system for the Raspberry Pi 4 with one job: ETA in from a direct network cable, bit-perfect out to a USB DAC. It speaks ETA @ETA@.
+A small system for the Raspberry Pi 4 with one job: ETA in from a direct network cable, bit-perfect out to a USB DAC or a Pi2AES. It speaks ETA @ETA@.
 
 **Download:** `lyte-os-@V@-card.img.xz`. It starts with a 20 ms buffer.
 
-**Put it on a card:** use a **spare** SD card, as everything on it is erased. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings. Then plug in the DAC and the network cable, **turn the volume right down**, and turn the Pi on.
+**Put it on a card:** use a **spare** SD card, as everything on it is erased. In Raspberry Pi Imager choose **Use custom**, pick the file as it is (no unpacking), and skip the extra settings. Then connect the DAC, by USB or to the Pi2AES, and the network cable, **turn the volume right down**, and turn the Pi on.
 
-**You need:** a Raspberry Pi 4, a USB DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer; 1.2.0 for playing in sync, 1.2.7 for "Stored".
+**You need:** a Raspberry Pi 4, a USB DAC or a Pi2AES with a DAC, and a Mac or PC with [ETA](https://github.com/etaaudio/ETA/releases/latest) on the other end of the cable. On a Mac: ETA 0.5.0 or newer; 1.2.0 for playing in sync, 1.2.7 for "Stored".
 
-**Only for the Raspberry Pi 4 with a USB DAC.** For a HoloAudio Red take [Lyte OS (red)BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-red-beta), for a Pi2AES [Lyte OS (Pi2AES) ALPHA](https://github.com/etaaudio/lyte-os/releases/tag/v2.0.0-pi2aes-alpha).
+**Only for the Raspberry Pi 4.** For a HoloAudio Red take [Lyte OS (red)BETA](https://github.com/etaaudio/lyte-os/releases/tag/v1.1.1-red-beta).
 
-**New in 2.3.0:** a small safety fix in how it reads messages from the network: a part that is missing from a message can't be mistaken for one that is there. Nothing else changes, and it won't sound different. All ETA projects carry the number 2.3 now, which is why it jumps from 2.0. 2.0.0 plays with ETA 2.3 too, so there is no hurry to change the card.
+**The Pi2AES part is an alpha, not yet tried on a real one.** It has only run in an emulator and against a pretend Pi2AES, where 13 tracks from 44.1 to 192 kHz in 16 and 24 bit arrived without one wrong or missing sample. This is home-made: Pi 2 Design, who make the Pi2AES, have nothing to do with it.
+
+- **One output at a time.** To change between USB and the Pi2AES, turn the Pi off, plug the USB DAC in or out, and turn it on again. Pulling out a USB DAC while it plays doesn't move the music to the Pi2AES.
+- **With a Pi2AES on the Pi, turn a USB DAC on first.** One that is found later than 5 seconds after the start has to wait for the next start.
+- The Pi2AES plays PCM from 44.1 to 192 kHz, 16 and 24 bit. No DSD.
+- If it doesn't play, please say in a [GitHub issue](https://github.com/etaaudio/lyte-os/issues) what the green light does, which Pi2AES version you have, and what ETA shows for Lyte-OS. Good news is welcome too.
+
+**New in 2.4.0**
+
+- **One card for USB DACs and the Pi2AES.** Until now the [Pi2AES](https://github.com/etaaudio/lyte-os/releases/tag/v2.0.0-pi2aes-alpha) had a card of its own. If a USB DAC is plugged in and on when the Pi starts, it plays. If none is found within 5 seconds, the Pi2AES plays. It shows up in ETA as Lyte-OS, no longer as Lyte-Pi2AES. Without a Pi2AES nothing changes: it waits for your USB DAC, as before.
+- **Another computer can't get in between two of your songs** any more.
+- **A format your DAC refuses** no longer stops the music for good: after three tries the song plays in another one.
+- **A DAC pulled out just between two songs** no longer brings an old song back later.
 
 **Since 2.0.0 it stores whole songs.** With ETA Player on the Mac and its play mode "Stored", the Pi keeps whole songs in its memory, all of it but 100 MB, and plays on when the network is weak or gone for a while.
 

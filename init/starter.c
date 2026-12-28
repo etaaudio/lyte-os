@@ -101,7 +101,7 @@ static bool network_up(void)
     return ok;
 }
 
-/* A DAC plugged in later gets a new file that belongs to us: hand it over. The Pi2AES card has a HAT's too. */
+/* A DAC plugged in later gets a new file that belongs to us: hand it over. A Pi2AES has a file too. */
 static void give_usb(void)
 {
     glob_t g;

@@ -410,6 +410,28 @@ int main(void)
     output_ok = true;
     assert(!r.open && *last(ETA_T_CAPS, ETA_TAG_STATE) == ETA_ST_NO_DAC);
 
+    /* a DAC that refuses what it lists: after three times CAPS is without it, so the sender takes something else, until the DAC was away */
+    fresh(20);
+    hello(&pc, 1, 1, 10000 * MS);
+    for (unsigned i = 1; i <= 4; i++) {
+        uint64_t t = (10000 + 600 * i) * MS;
+        output_ok = false;
+        open_as(&pc, (uint16_t)i, ETA_FMT_S32_LE, 44100, 1, 500, t);
+        output_ok = true;
+        assert(!r.open);
+        rx_tick(t + 500 * MS, 0, 0);
+        rx_dac("Eitr", fm, 2);   /* the program finds it again */
+        const uint8_t *f = last(ETA_T_CAPS, ETA_TAG_FORMATS);
+        assert(f && *f == ETA_FMT_S16_LE && r.nf == (i < 3 ? 2 : 1));
+    }
+    open_as(&pc, 5, ETA_FMT_S16_LE, 48000, 1, 500, 13000 * MS);
+    assert(r.open);
+    rx_dac("", NULL, 0);
+    rx_tick(16000 * MS, 0, 0);
+    rx_dac("Eitr", fm, 2);
+    open_as(&pc, 6, ETA_FMT_S32_LE, 44100, 1, 500, 16000 * MS);
+    assert(r.nf == 2 && r.open);
+
     /* fast mode */
     static const struct { unsigned us; uint16_t cycle; unsigned late; } sizes[] = { { 500, 125, 50 }, { 750, 125, 300 }, { 750, 250, 100 }, { 1000, 250, 400 }, { 3000, 500, 2000 }, { 20000, 500, 5000 } };
     for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
