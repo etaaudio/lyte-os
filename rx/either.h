@@ -20,9 +20,9 @@ static bool either_open(void)
 }
 static const char *either_why(void)
 {
-    static char b[96];
+    static char b[96];   /* ETA's list of DACs shows the first 40 letters: the usual text must fit */
     if (chosen || !on_hat) return on_hat ? hat_why() : usb_why();
-    snprintf(b, sizeof b, "%s; %s", usb_why(), hat_why());
+    snprintf(b, sizeof b, "%s, %s", usb_why(), hat_why());
     return b;
 }
 static bool either_send(void) { return chosen = true, on_hat ? hat_send() : usb_send(); }

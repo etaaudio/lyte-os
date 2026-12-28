@@ -126,7 +126,7 @@ int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     there = false;
-    assert(!hat_open() && strstr(hat_why(), "not found"));
+    assert(!hat_open() && !strcmp(hat_why(), "no Pi2AES"));
     there = true;
     usb_format f[30];
     assert(hat_fast() && hat_open() && hat_formats(f, 30) == 12 && f[0].bytes == 2 && f[11].bytes == 3 && f[11].rate == 192000);

@@ -22,11 +22,21 @@ def fields(b):
     while i + 2 <= len(b): out[b[i]] = b[i + 2:i + 2 + b[i + 1]]; i += 2 + b[i + 1]
     return out
 
+def dacs(b):   # OUTPUTS: flags, then the id and the name of each; the Pi's figures are the first one's id
+    out, i = [], 0
+    while i < len(b):
+        k = i + 2 + b[i + 1]
+        end = k + 1 + b[k]
+        if end > len(b): raise ValueError(f"the list of DACs ends too early: {b!r}")
+        out.append((b[i + 2:k].decode(), b[k + 1:end].decode()))
+        i = end
+    return out
+
 TAG = {k: int(v, 0) for k, v in (a.split("=") for a in sys.argv[3:])}
 tlv = field(TAG["VERSIONS"], b"\1") + field(TAG["DEVICE_ID"], b"\7" * 16)
 hello = struct.pack("<2sBBHH", b"WF", 1, TAG["HELLO"], 5, len(tlv)) + tlv
-end, again, name, status, figures = time.time() + 28, 0, None, [], b""
-while time.time() < end and (len(status) < 20 or not figures):
+end, again, name, dac, status, listed = time.time() + 28, 0, None, None, [], []
+while time.time() < end and (len(status) < 20 or not listed):
     if not name and time.time() > again:
         again = time.time() + 1
         send(bytes.fromhex("333300000001"), bytes.fromhex("ff02" + "00" * 13 + "01"), 17, struct.pack(">HHHH", 5000, 47111, 8 + len(hello), 0) + hello, 1)
@@ -38,8 +48,11 @@ while time.time() < end and (len(status) < 20 or not figures):
         send(f[6:12], src, 58, struct.pack(">BBHI", 136, 0, 0, 0x60000000) + ip + b"\2\1" + mac, 255)
     elif f[20] == 17 and dst == ip and p[2:4] == struct.pack(">H", 5000):
         m = p[8:struct.unpack(">H", p[4:6])[0]]
-        if m[3] == TAG["CAPS"]: name, figures = fields(m)[TAG["NAME"]].decode(), fields(m).get(TAG["OUTPUTS"], b"")
+        if m[3] == TAG["CAPS"]: c = fields(m); name, dac, listed = c[TAG["NAME"]].decode(), c.get(TAG["DAC_NAME"], b"").decode(), dacs(c.get(TAG["OUTPUTS"], b""))
         if m[3] == TAG["STATUS"]: status.append(time.time())
 gap = (status[-1] - status[0]) / (len(status) - 1) * 1000 if len(status) > 1 else 0
-print(f"answered as {name}, then {len(status)} status messages, {gap:.0f} ms apart; figures: {figures[2:].decode(errors='replace')}")
-sys.exit(0 if name == "Lyte-OS" and len(status) >= 20 and 90 < gap < 115 and b"interrupts/s:" in figures and b",programs:2" in figures else 1)
+figures, shown = listed[0] if listed else ("", None)
+print(f"answered as {name}, then {len(status)} status messages, {gap:.0f} ms apart; DACs: " + "; ".join(f"{n} ({i})" for i, n in listed))
+if shown != dac: print(f"the list cuts the text: '{shown}' instead of '{dac}'")
+if not all((i + n).isprintable() for i, n in listed): sys.exit("the list of DACs is not text")
+sys.exit(0 if name == "Lyte-OS" and len(status) >= 20 and 90 < gap < 115 and "interrupts/s:" in figures and ",programs:2" in figures and shown == dac else 1)

@@ -88,7 +88,7 @@ bool hat_open(void)
 {
     static const uint32_t rates[] = { 44100, 48000, 88200, 96000, 176400, 192000 };
     if ((h.fd = open("/dev/snd/pcmC0D0p", O_RDWR | O_NONBLOCK | O_CLOEXEC)) < 0) {
-        snprintf(h.why, sizeof h.why, "no HAT: the Pi2AES was not found");
+        snprintf(h.why, sizeof h.why, "no Pi2AES");
         return false;
     }
     h.nf = 0;
